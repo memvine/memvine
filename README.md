@@ -65,22 +65,28 @@ Each project uses one of two modes:
 
 ### 1. Run a server
 
-You need Docker and a key for a model, because Memvine uses one to pick out the memories:
-Anthropic's by default, or any server that speaks the OpenAI API.
+You need Docker.
 
 ```sh
-git clone https://github.com/memvine/memvine && cd memvine/deploy
-cp .env.example .env          # fill in the three values it asks for
-docker compose up -d --build
+git clone https://github.com/memvine/memvine && cd memvine
+./deploy/quickstart.sh
 ```
 
-The [self-hosting guide](deploy/README.md) covers the rest, including how to create a project and
-its key. There is also a hosted server at [app.memvine.dev](https://app.memvine.dev), open by
+The script starts Memvine on your machine and prints three things: the console's address with the
+key that signs you in, a recall answered from a small sample memory, and the command that connects
+your coding agent. There is no file to edit.
+
+It asks once for a model key, and you can skip it. The sample works without one. A session of your
+own is stored and waits, and becomes memory once the server can call a model: Anthropic's by
+default, or any server that speaks the OpenAI API.
+
+The [self-hosting guide](deploy/README.md) has the same steps by hand, and what a server for a
+team needs. There is also a hosted server at [app.memvine.dev](https://app.memvine.dev), open by
 invitation: write to hello@memvine.dev.
 
 ### 2. Connect an agent
 
-Use your project key (`mv_sk_...`):
+The quick start prints this command with your key filled in. By hand, use your project key (`mv_sk_...`):
 
 | Agent | How |
 | --- | --- |

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from memvine_server.extraction.llm import AnthropicLLM, LLMError
+from memvine_server.extraction.llm import AnthropicLLM, LLMError, LLMNotConfigured
 
 
 def thinking():
@@ -44,3 +44,18 @@ async def test_a_cut_off_response_is_an_error_that_says_where_it_stopped(monkeyp
     llm, _ = backend(monkeypatch, SimpleNamespace(stop_reason="max_tokens", content=content))
     with pytest.raises(LLMError, match=message):
         await llm.complete("Choose.", "1. a", max_tokens=200)
+
+
+@pytest.mark.asyncio
+async def test_without_a_key_the_backend_says_so_and_sends_nothing(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
+    llm, sent = AnthropicLLM("claude-haiku-5-5"), []
+
+    async def create(**kwargs):
+        sent.append(kwargs)
+
+    llm._create = create
+    with pytest.raises(LLMNotConfigured, match="ANTHROPIC_API_KEY"):
+        await llm.complete("system", "user", max_tokens=200)
+    assert sent == []

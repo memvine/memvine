@@ -346,6 +346,37 @@ async def test_rate_limited_job_is_requeued_without_spending_an_attempt(client):
 
 
 @pytest.mark.asyncio
+async def test_a_job_waits_for_a_model_key_without_spending_an_attempt(client):
+    from memvine_server.extraction.llm import LLMNotConfigured
+    from memvine_server.main import app
+    from memvine_server.worker import NOT_CONFIGURED_PAUSE_SECONDS, run_one
+
+    class NoKey:
+        async def complete(self, system, user, *, max_tokens=4096):
+            raise LLMNotConfigured("no model key is set: give the server ANTHROPIC_API_KEY and restart it")
+
+    await client.post("/v1/ingest", json={"items": [{"id": "s1", "content": SESSION_1, "timestamp": "2026-09-18T10:11:00Z"}]})
+    async with app.state.pool.connection() as conn:
+        project_id = (await (await conn.execute("SELECT id FROM projects WHERE slug = %s", (client.project_slug,))).fetchone())["id"]
+    for _ in range(4):      # more tries than a failing job gets: it is still waiting, not failed
+        async with app.state.pool.connection() as conn:
+            await conn.execute("UPDATE jobs SET run_after = now() WHERE project_id = %s", (project_id,))
+        assert await run_one(app.state.pool, NoKey(), app.state.embedder, project_id)
+    job = (await client.get("/v1/jobs")).json()["jobs"][0]
+    assert job["status"] == "queued" and job["attempts"] == 0 and "no model key" in job["error"]
+    async with app.state.pool.connection() as conn:
+        wait = (await (await conn.execute("SELECT extract(epoch FROM run_after - now()) AS s FROM jobs WHERE id = %s", (job["id"],))).fetchone())["s"]
+    assert NOT_CONFIGURED_PAUSE_SECONDS - 10 < wait <= NOT_CONFIGURED_PAUSE_SECONDS
+
+    # With a model, the same job runs: the session was stored all along.
+    assert await run_one(app.state.pool, app.state.llm, app.state.embedder, project_id) is False   # not due yet
+    async with app.state.pool.connection() as conn:
+        await conn.execute("UPDATE jobs SET run_after = now() WHERE project_id = %s", (project_id,))
+    assert await run_one(app.state.pool, app.state.llm, app.state.embedder, project_id)
+    assert (await client.get("/v1/jobs")).json()["jobs"][0]["status"] == "done"
+
+
+@pytest.mark.asyncio
 async def test_audiences_scope_what_each_identity_recalls(client):
     """An episode sent to an audience is recalled only by identities in it (fixed list or trait
     rule), never merges with another audience's facts, and stays out of entity pages."""

@@ -18,7 +18,7 @@ from . import consolidation, health, profiles
 from .billing import apply_retention
 from .config import settings
 from .embeddings import Embedder
-from .extraction.llm import LLM, LLMRateLimited
+from .extraction.llm import LLM, LLMNotConfigured, LLMRateLimited
 from .ingest import delete_derived
 from .passages import index_episode
 from .sessions import refresh_state, seal_due, sweep_idle, synthesize_session
@@ -29,6 +29,8 @@ MAX_ATTEMPTS = 3
 # A job running longer than this is presumed abandoned by a dead worker and requeued.
 LEASE_MINUTES = 15
 RATE_LIMIT_PAUSE_SECONDS = 300
+# A server with no model key looks again this often for a job that is waiting for one.
+NOT_CONFIGURED_PAUSE_SECONDS = 60
 
 
 async def process_episode(conn, llm: LLM, embedder: Embedder, project_id: UUID, episode_id: str) -> dict:
@@ -187,6 +189,14 @@ async def run_one(pool, llm: LLM, embedder: Embedder, project_id: UUID | None = 
             await conn.execute(
                 "UPDATE jobs SET status = 'queued', attempts = attempts - 1, error = %s, run_after = now() + make_interval(secs => %s) WHERE id = %s",
                 (str(exc)[:1500], RATE_LIMIT_PAUSE_SECONDS, job["id"]),
+            )
+        except LLMNotConfigured as exc:
+            # A server started without a model key (deploy/quickstart.sh lets you skip it): the
+            # session is stored and its job waits, so it becomes memory once the key is set.
+            log.warning("job %s is waiting: %s", job["id"], exc)
+            await conn.execute(
+                "UPDATE jobs SET status = 'queued', attempts = attempts - 1, error = %s, run_after = now() + make_interval(secs => %s) WHERE id = %s",
+                (str(exc)[:1500], NOT_CONFIGURED_PAUSE_SECONDS, job["id"]),
             )
         except Exception as exc:  # noqa: BLE001 - every failure is recorded on the job
             # The message can quote model output drawn from the project's text: it is kept on the job

@@ -42,6 +42,11 @@ class LLMRateLimited(LLMError):
     against its attempts."""
 
 
+class LLMNotConfigured(LLMError):
+    """The server has no key for its model yet (a quick start that skipped it). Nothing is wrong
+    with the job: it waits, without spending an attempt, until the server is given a key."""
+
+
 class AnthropicLLM:
     # A caller's max_tokens is the room its answer needs. Current Claude models think before they
     # answer, and what they think counts toward max_tokens: a cap sized for a short answer is spent
@@ -59,6 +64,9 @@ class AnthropicLLM:
     async def complete(self, system: str, user: str, *, max_tokens: int = 4096) -> str:
         import anthropic
 
+        # An empty key reaches the SDK as a TypeError about headers; say what is missing instead.
+        if not (getattr(self._client, "api_key", True) or getattr(self._client, "auth_token", None)):
+            raise LLMNotConfigured("no model key is set: give the server ANTHROPIC_API_KEY and restart it")
         try:
             response = await self._create(system, user, max_tokens)
         except (anthropic.RateLimitError, anthropic.InternalServerError) as exc:

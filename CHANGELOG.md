@@ -5,6 +5,15 @@ its own changelog in `legacy/cli/`.)
 
 ## Unreleased
 
+**Added**
+- `deploy/quickstart.sh`: from a fresh clone to a running Memvine with one command and no file to
+  edit. It generates the secrets, starts the stack, and runs the new `memvine-server quickstart`,
+  which creates an organization, a project holding the sample memory and an empty project of your
+  own, shows one recall from the sample, and prints the command that connects an agent. A model
+  key is asked for once and can be skipped: the sample needs none.
+- A server with no model key holds a session's job until it has one. The job used to fail three
+  times and stay failed; the log now says that the key is missing.
+
 **Fixed**
 - Anthropic backend: a request leaves the model room to think on top of the room its answer needs.
   Thinking counts toward `max_tokens`, so a short cap was spent before the answer began: on the

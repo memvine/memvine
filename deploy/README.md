@@ -6,6 +6,13 @@ by default, or any server that speaks the OpenAI API ("Other models" below). Peo
 **organizations**: each gets a management key, signs in to the console with it, and sees only its
 own projects. For one person or one team, one organization is enough.
 
+**To try it on your own machine, run `./quickstart.sh` in this folder.** It writes `.env` with
+generated secrets, starts the stack, creates an organization, a project holding the sample memory
+and an empty project of your own, and prints the console's address, the keys and the command that
+connects an agent (kept in `quickstart.txt`, which holds keys). It asks once for a model key, which
+you can skip: sessions sent meanwhile are stored and wait for it. The steps below are the same by hand, and what
+a server for other people needs on top: TLS, backups, who may sign up.
+
 ## 1. Run the stack
 
 ```sh

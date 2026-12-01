@@ -177,6 +177,45 @@ def create_project(name: str, slug: str | None = None, key_name: str = "default"
 
 
 @app.command()
+def quickstart(org: str = typer.Option("My team", help="the organization to create"),
+               project: str = typer.Option("My project", help="your own project, which starts empty"),
+               server: str = typer.Option("http://127.0.0.1:8400", help="where this command reaches the running server"),
+               api_url: str = typer.Option("http://localhost:8400", help="the server's address as your agents will use it"),
+               console_url: str = typer.Option("http://localhost:3000", help="the console's address in your browser"),
+               email: str = typer.Option("you@example.com", help="the address the connect command names")):
+    """Set up a server that has just started: an organization, a project holding the sample
+    memory, one recall against it, and an empty project of your own. Prints the keys (shown once)
+    and the command that connects an agent. It needs the server running and MEMVINE_MANAGEMENT_KEY
+    set to the operator key; `deploy/quickstart.sh` runs it for you."""
+    import httpx
+
+    from . import quickstart as steps
+
+    if not settings.management_key:
+        typer.echo("error: MEMVINE_MANAGEMENT_KEY is not set, so there is no operator key to create an organization with", err=True)
+        raise typer.Exit(1)
+
+    async def go():
+        async with httpx.AsyncClient(base_url=server.rstrip("/"), timeout=120) as http:
+            return await steps.quickstart(http, settings.management_key, org_name=org, project_name=project)
+
+    try:
+        setup = _run(go())
+    except steps.AlreadySetUp as exc:
+        typer.echo(f"{exc}. Its keys were shown then. Sign in to the console at {console_url} with that organization key, "
+                   "or create another organization with `memvine-server create-org`.", err=True)
+        raise typer.Exit(3) from exc
+    except steps.QuickstartError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    except httpx.HTTPError as exc:
+        typer.echo(f"error: the server at {server} did not answer ({type(exc).__name__}). Is it running?", err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(steps.describe(setup, console_url=console_url.rstrip("/"), api_url=api_url.rstrip("/"), email=email,
+                              ready=steps.model_ready()), nl=False)
+
+
+@app.command()
 def backfill_passages(project: str = typer.Option("", help="a project slug; all projects when empty")):
     """Index source passages for episodes stored before passages existed (embeddings only, no LLM)."""
     from .embeddings import make_embedder
