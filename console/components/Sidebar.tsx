@@ -52,12 +52,14 @@ function initials(text: string) {
 
 export interface SidebarViewer { label: string; detail?: string | null; canSignOut: boolean }
 
-export function Sidebar({ projects, current, live, viewer, reviewCount = 0 }: {
+export function Sidebar({ projects, current, live, sandbox = false, viewer, reviewCount = 0 }: {
   /** Current memories awaiting review: a badge on Home. */
   reviewCount?: number;
   projects: Project[];
   current: string;
   live: boolean;
+  /** The public sandbox (lib/sandbox.ts): sample data, read-only. */
+  sandbox?: boolean;
   viewer: SidebarViewer | null;
 }) {
   const pathname = usePathname();
@@ -75,21 +77,21 @@ export function Sidebar({ projects, current, live, viewer, reviewCount = 0 }: {
   }, [open]);
 
   const who = viewer?.label ?? "Demo organization";
-  const detail = viewer ? viewer.detail : "mock data";
+  const detail = viewer ? viewer.detail : sandbox ? "sample data" : "mock data";
 
   const panel = (
     <div className="flex h-full flex-col">
       <div className="flex h-14 shrink-0 items-center gap-2.5 px-4">
         <Logo />
         <span className="text-[15px] font-semibold tracking-[-0.02em]">memvine</span>
-        {!live && <span className="ml-1 rounded-full border border-border px-1.5 py-px text-[10.5px] font-medium text-text-3">mock data</span>}
+        {!live && <span className="ml-1 rounded-full border border-border px-1.5 py-px text-[10.5px] font-medium text-text-3">{sandbox ? "sandbox" : "mock data"}</span>}
         <button type="button" onClick={() => setOpen(false)} aria-label="Close menu"
                 className="ml-auto grid size-8 place-items-center rounded-lg text-text-3 hover:bg-surface-2 hover:text-text md:hidden">
           <X className="size-4" aria-hidden />
         </button>
       </div>
 
-      <form ref={form} action={switchProject} className="px-3 pb-2">
+      <form ref={form} action={switchProject} data-sandbox-allow className="px-3 pb-2">
         <label htmlFor="project" className="sr-only">Project</label>
         <div className="relative">
           <FolderKanban className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-text-3" strokeWidth={1.75} aria-hidden />

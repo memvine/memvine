@@ -1,11 +1,41 @@
 import { PlugZap } from "lucide-react";
-import { PageHeader } from "@/components/ui";
-import { currentProject, listKeys, listProjects, publicApiUrl, viewerEmail } from "@/lib/api";
+import { CopyButton } from "@/components/client";
+import { ButtonLink, Card, PageHeader } from "@/components/ui";
+import { currentProject, isSandbox, listKeys, listProjects, publicApiUrl, viewerEmail } from "@/lib/api";
+import { QUICKSTART_URL } from "@/lib/sandbox";
 import { ConnectFlow } from "./ConnectFlow";
 
 // "Connect your agent": pick the project, get your own key, paste the steps for your client,
 // and watch for the first session. Written so a teammate can set up without help.
+const RUN_YOUR_OWN = "git clone https://github.com/memvine/memvine && cd memvine\n./deploy/quickstart.sh";
+
+/** In the sandbox there is no server for an agent to send to: say how to get one. */
+function RunYourOwn() {
+  return (
+    <>
+      <PageHeader
+        icon={PlugZap}
+        title="Connect your agent"
+        description="The sandbox has no server behind it, so there is nothing here for an agent to connect to. Your own Memvine takes one command."
+      />
+      <Card className="max-w-2xl px-4 py-4 sm:px-5">
+        <p className="text-[13.5px] text-text">With Docker running:</p>
+        <div className="mt-2 flex items-start gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2.5">
+          <pre className="scroll-quiet min-w-0 flex-1 overflow-x-auto font-mono text-[12.5px] leading-relaxed text-text">{RUN_YOUR_OWN}</pre>
+          <CopyButton value={RUN_YOUR_OWN} label="Copy commands" />
+        </div>
+        <p className="mt-3 text-[13px] text-text-2">
+          It starts Memvine on your machine and prints the console&apos;s address, a key to sign in with, and the command
+          that connects Claude Code with your project&apos;s key already in it.
+        </p>
+        <div className="mt-4"><ButtonLink href={QUICKSTART_URL} variant="primary">Quick start on GitHub</ButtonLink></div>
+      </Card>
+    </>
+  );
+}
+
 export default async function ConnectPage() {
+  if (isSandbox) return <RunYourOwn />;
   const [project, projects, email] = await Promise.all([currentProject(), listProjects(), viewerEmail()]);
   const keys = await listKeys(project.slug);
   const live = keys.filter((k) => !k.revokedAt);

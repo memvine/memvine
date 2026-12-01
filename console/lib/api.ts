@@ -6,9 +6,20 @@
 // can be worked on without a database.
 import "server-only";
 import { cookies } from "next/headers";
+import { isSandbox, SANDBOX_READ_ONLY } from "./sandbox";
 import type { MemvineApi, Project } from "./types";
 
 export const isLive = Boolean(process.env.MEMVINE_API_URL);
+export { isSandbox };
+
+// What the public sandbox may call: reads, and nothing else. A method that is not named here is
+// refused there, so a write added later stays closed to the public until someone lists it.
+const SANDBOX_READS: ReadonlySet<keyof MemvineApi> = new Set<keyof MemvineApi>([
+  "listProjects", "listKeys", "keyConnection", "listMemories", "getMemory", "listEvents", "getRelated", "getGraph",
+  "listThreads", "getThread", "listSessions", "listEpisodes", "getEpisode", "synthesisHealth", "listAudiences",
+  "listIdentities", "listProfiles", "getProfile", "getProjectProfile", "listRequests", "getUsage", "listMembers",
+  "orgInfo", "listInvites", "listAudit", "listOrgKeys", "listOrgs", "recall", "ask",
+]);
 
 export interface ViewerSummary {
   label: string;
@@ -36,6 +47,8 @@ export async function viewer(): Promise<ViewerSummary | null> {
 /** The API address agents use: MEMVINE_PUBLIC_API_URL when the console reaches the API at a
  *  private address (a container name, localhost behind a tunnel), else the console's own. */
 export function publicApiUrl(): string {
+  // The sandbox has no API: its examples show the address of a Memvine on your own machine (deploy/quickstart.sh).
+  if (isSandbox) return "http://localhost:8400";
   return (process.env.MEMVINE_PUBLIC_API_URL || process.env.MEMVINE_API_URL || "https://api.memvine.dev").replace(/\/$/, "");
 }
 
@@ -88,6 +101,7 @@ export async function selectProject(slug: string): Promise<void> {
 type Fn<K extends keyof MemvineApi> = MemvineApi[K];
 const forward = <K extends keyof MemvineApi>(name: K, whenNoProject?: unknown): Fn<K> =>
   (async (...args: unknown[]) => {
+    if (isSandbox && !SANDBOX_READS.has(name)) throw new Error(SANDBOX_READ_ONLY);
     // An organization with no project yet: project-scoped reads are empty rather than errors
     // (pages render alongside the layout's first-project prompt).
     if (whenNoProject !== undefined && args[0] === "") return whenNoProject;

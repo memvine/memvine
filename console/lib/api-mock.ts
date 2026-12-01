@@ -6,6 +6,7 @@ import { seedData, seedMembers, seedProjects, type MockThread, type ProjectData 
 import { buildGraph, relatedFromGraph, relatedRefs } from "./graph";
 import { buildSample, SAMPLE_PREFIX } from "./sample-data";
 import { simulateInstant } from "./mock-instant";
+import { isSandbox } from "./sandbox";
 import { BUILTIN_CATEGORIES, INSTANT_MAX_CHARS, MAX_PROJECT_CATEGORIES } from "./types";
 
 const CATEGORY_SLUG = /^[a-z0-9-]{2,24}$/;
@@ -26,13 +27,37 @@ interface Store {
   data: Record<string, ProjectData>;
   /** When the store was seeded (ms); pending sources' synthesis is timed from it. */
   startedAt: number;
+  /** The sandbox's store is seeded again each day (UTC), so the sample's dates stay close to today. */
+  day: string;
 }
 
-// Kept on globalThis so dev-server hot reloads don't reset created keys or edits.
+/** The public sandbox (lib/sandbox.ts) holds one project: the sample a Memvine server offers
+ *  (sample-data.ts, the same as server/memvine_server/sample.py), so it shows what the quick start
+ *  shows. The demo projects in mock-data.ts stay out of it: they are for working on the screens. */
+function sandboxSeed(): Pick<Store, "projects" | "data"> {
+  const sample = buildSample();
+  const dates = sample.episodes.map((e) => e.occurredAt).sort();
+  return {
+    projects: [{
+      slug: "sample", name: "Sample", createdAt: dates[0], lastActivityAt: dates[dates.length - 1], memoryCount: 0, tags: [], sourceCount: 0,
+      keyCount: 0, monthlyCreditCap: null, retentionDays: null, monthCredits: 0,
+      description: "An invented product team: a launch that moved, a class that was kept and then dropped, and two people who disagree about weekend escalations.",
+    }],
+    data: {
+      sample: { keys: [], memories: sample.memories, episodes: sample.episodes, threads: sample.threads, standing: sample.standing,
+                failedEpisodes: new Set(), sessions: [], audiences: [], identities: [], requests: [], usage: [] },
+    },
+  };
+}
+
+// Kept on globalThis so dev-server hot reloads don't reset created keys or edits. The sandbox
+// takes no writes, so seeding it again loses nothing.
 const globalStore = globalThis as unknown as { __memvineStore?: Store };
 function store(): Store {
-  if (!globalStore.__memvineStore) {
-    globalStore.__memvineStore = { projects: structuredClone(seedProjects), data: structuredClone(seedData), startedAt: Date.now() };
+  const day = isSandbox ? new Date().toISOString().slice(0, 10) : "";
+  if (!globalStore.__memvineStore || globalStore.__memvineStore.day !== day) {
+    const seed = isSandbox ? sandboxSeed() : { projects: structuredClone(seedProjects), data: structuredClone(seedData) };
+    globalStore.__memvineStore = { ...seed, startedAt: Date.now(), day };
   }
   return globalStore.__memvineStore;
 }
@@ -49,7 +74,8 @@ function projectData(slug: string): ProjectData {
 /** A mock of one background consolidation run (consolidation.py), applied once per project: a reworded
  *  restatement of a rule merged into it, and the newest unreviewed fact flagged as no longer passing the bar. */
 function withConsolidation(data: ProjectData) {
-  if (data.consolidation || data.memories.length === 0) return;
+  // Not in the sandbox: it shows the sample as a server writes it, without this invented run.
+  if (isSandbox || data.consolidation || data.memories.length === 0) return;
   const at = new Date(Date.now() - 3 * 3_600_000).toISOString();
   const stats = { merged: 0, linked: 0, flagged: 0 };
   const rule = data.memories.find((m) => m.category === "rule" && m.status === "active");
@@ -183,7 +209,7 @@ function mockProfile(slug: string, subjectKind: "person" | "project", subject: s
   const body = [...(description ? [`- ${description}`] : []), ...lines.map((l) => `- ${l.text}`)];
   const head = subjectKind === "person" ? `=== memvine · about ${subject} ===` : "=== memvine · this project ===";
   const text = body.length ? [head, ...body].join("\n") : "";
-  return { subjectKind, subject, lines, description, text, tokens: Math.ceil(text.length / 4), dirty: false, builtAt: "2026-10-27T09:00:00Z" };
+  return { subjectKind, subject, lines, description, text, tokens: Math.ceil(text.length / 4), dirty: false, builtAt: isSandbox ? new Date(store().startedAt).toISOString() : "2026-10-27T09:00:00Z" };
 }
 
 export const mockApi: MemvineApi = {
@@ -545,6 +571,7 @@ export const mockApi: MemvineApi = {
              role: "owner" as const, orgs: [{ slug: "demo", name: "Demo organization", role: "owner" as const }] };
   },
   async listAudit() {
+    if (isSandbox) return [];  // the rows below name a project the sandbox does not have
     const at = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
     return [
       { at: at(1), actor: "org key (demo)", action: "memory.update", target: "3f2c1a9e-0b7d-4c55-9a51-1e2f3a4b5c6d", project: "checkout-service" },
@@ -692,6 +719,8 @@ export const mockApi: MemvineApi = {
   async ask(project, query, budgetTokens, options = {}): Promise<AskResult> {
     const recall = await mockApi.recall(project, query, budgetTokens, options);
     if (recall.abstained) return { answer: null, answered: false, reason: "nothing_relevant", recall };
+    // In public, a canned sentence must not stand under "written by the model": show the recall alone.
+    if (isSandbox) return { answer: null, answered: false, reason: "sandbox", recall };
     const top = recall.items[0];
     if (!top) return { answer: recall.pages[0]?.summary ?? null, answered: recall.pages.length > 0, reason: recall.pages.length > 0 ? null : "nothing_relevant", recall };
     const sentence = (text: string) => text.replace(/\.$/, "");

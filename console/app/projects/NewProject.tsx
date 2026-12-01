@@ -30,7 +30,7 @@ export function NewProject({ apiUrl, email, canManage, person }: { apiUrl: strin
           secret={secret}
           copyLabel="Copy key"
           actions={
-            <form action={openProject}>
+            <form action={openProject} data-sandbox-allow>
               <input type="hidden" name="slug" value={slug} />
               <button className={button("secondary")}>Open project</button>
             </form>

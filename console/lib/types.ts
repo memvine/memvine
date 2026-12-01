@@ -447,8 +447,9 @@ export interface AskResult {
   answered: boolean;
   /** Why there is no answer: "nothing_relevant" (recall abstained, the model was not asked),
    *  "model_unavailable" (the model failed, took too long or is not configured), or, from the console
-   *  itself, "ask_unsupported" (the server predates POST /v1/ask; only its recall is shown). Null when answered. */
-  reason: "nothing_relevant" | "model_unavailable" | "ask_unsupported" | null;
+   *  itself, "ask_unsupported" (the server predates POST /v1/ask; only its recall is shown) or "sandbox"
+   *  (the public sandbox has no model). Null when answered. */
+  reason: "nothing_relevant" | "model_unavailable" | "ask_unsupported" | "sandbox" | null;
   /** The recall the answer was written from. */
   recall: RecallResult;
 }

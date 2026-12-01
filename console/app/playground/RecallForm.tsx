@@ -62,6 +62,7 @@ const NO_ANSWER: Record<NonNullable<AskResult["reason"]>, string> = {
   nothing_relevant: "Nothing in this project's memory is relevant to the question, so there is no answer.",
   model_unavailable: "The model could not be reached, so there is no written answer. What memory returned for the question is below.",
   ask_unsupported: "This server is older than the console and does not write answers yet. What memory returned for the question is below.",
+  sandbox: "The sandbox runs without a model, so no answer is written. What recall returned for the question is below.",
 };
 
 /** The answer first; when there is none, one sentence saying why. */
@@ -154,7 +155,7 @@ export function RecallForm() {
   return (
     <div className="space-y-6">
       <Card>
-        <form action={action} className="p-4 sm:p-5">
+        <form action={action} data-sandbox-allow className="p-4 sm:p-5">
           <label htmlFor="query" className="mb-1.5 block text-[12.5px] font-medium text-text-2">Question</label>
           <textarea id="query" name="query" rows={3} defaultValue={state.query} placeholder="Ask the way an agent would, e.g. what did we decide about the launch?" className={`${inputClass} resize-y leading-relaxed`} />
           <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -171,7 +172,7 @@ export function RecallForm() {
         <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3 sm:px-5">
           <Eyebrow className="mr-1">Try</Eyebrow>
           {EXAMPLES.map((e) => (
-            <form key={e} action={action}>
+            <form key={e} action={action} data-sandbox-allow>
               <input type="hidden" name="query" value={e} />
               <input type="hidden" name="budget" value="2000" />
               <button className="h-7 rounded-full border border-border px-3 text-[12.5px] text-text-2 transition-colors hover:border-border-strong hover:bg-surface-2 hover:text-text">{e}</button>

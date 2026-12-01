@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import * as api from "@/lib/api";
+import { SANDBOX_READ_ONLY } from "@/lib/sandbox";
 import { BUILTIN_CATEGORIES, INSTANT_MAX_CHARS, MAX_MEMORY_INSTRUCTIONS, MAX_PROJECT_CATEGORIES } from "@/lib/types";
 
 export interface SignInState {
@@ -31,6 +32,7 @@ function inviteIn(text: string): string | null {
 }
 
 export async function signIn(_prev: SignInState, formData: FormData): Promise<SignInState> {
+  if (api.isSandbox) return { error: SANDBOX_READ_ONLY };  // nobody signs in to the sandbox
   const { whoIs, publicCall } = await import("@/lib/api-live");
   const key = String(formData.get("key") ?? "").trim();
   // An invite link pasted into any sign-in field: take the person to sign-up with it.
@@ -65,6 +67,7 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
 }
 
 export async function signUp(_prev: SignInState, formData: FormData): Promise<SignInState> {
+  if (api.isSandbox) return { error: SANDBOX_READ_ONLY };  // nobody signs in to the sandbox
   const { publicCall } = await import("@/lib/api-live");
   const field = (name: string) => String(formData.get(name) ?? "").trim();
   const values = { name: field("name"), email: field("email"), organization: field("organization") };
@@ -80,6 +83,7 @@ export async function signUp(_prev: SignInState, formData: FormData): Promise<Si
 
 /** A signed-in person joins another organization from an invite link. */
 export async function acceptInvite(_prev: SignInState, formData: FormData): Promise<SignInState> {
+  if (api.isSandbox) return { error: SANDBOX_READ_ONLY };  // nobody signs in to the sandbox
   const { publicCall, managementKey } = await import("@/lib/api-live");
   const r = await publicCall<{ token: string }>("/v1/auth/accept", { invite: String(formData.get("invite") ?? "") }, await managementKey());
   if (!r.ok) return { error: r.message };
@@ -88,6 +92,7 @@ export async function acceptInvite(_prev: SignInState, formData: FormData): Prom
 }
 
 export async function switchOrg(formData: FormData) {
+  if (api.isSandbox) return;  // read-only: lib/api would refuse, and this action has nowhere to say so
   const token = await api.switchOrg(String(formData.get("org")));
   if (token) await keepSession(token);
   redirect("/");
@@ -123,16 +128,19 @@ export async function createInvite(_prev: InviteState, formData: FormData): Prom
 }
 
 export async function revokeInvite(formData: FormData) {
+  if (api.isSandbox) return;  // read-only: lib/api would refuse, and this action has nowhere to say so
   await api.revokeInvite(String(formData.get("id")));
   revalidatePath("/settings");
 }
 
 export async function changeRole(formData: FormData) {
+  if (api.isSandbox) return;  // read-only: lib/api would refuse, and this action has nowhere to say so
   await api.changeRole(String(formData.get("id")), String(formData.get("role")) as "owner" | "admin" | "member");
   revalidatePath("/settings");
 }
 
 export async function removeMember(formData: FormData) {
+  if (api.isSandbox) return;  // read-only: lib/api would refuse, and this action has nowhere to say so
   await api.removeMember(String(formData.get("id")));
   revalidatePath("/settings");
 }
@@ -173,6 +181,7 @@ export async function createResetLink(_prev: ResetLinkState, formData: FormData)
 
 /** Sets a new password with a reset link (no sign-in needed); the person then signs in with it. */
 export async function resetPassword(_prev: PasswordState, formData: FormData): Promise<PasswordState> {
+  if (api.isSandbox) return { error: SANDBOX_READ_ONLY };  // nobody signs in to the sandbox
   const { publicCall } = await import("@/lib/api-live");
   const password = String(formData.get("password") ?? "");
   if (password !== String(formData.get("confirm") ?? "")) return { error: "The two passwords differ." };
@@ -215,6 +224,7 @@ export async function checkKeyConnection(id: string) {
 }
 
 export async function revokeKey(formData: FormData) {
+  if (api.isSandbox) return;  // read-only: lib/api would refuse, and this action has nowhere to say so
   const project = await api.currentProject();
   await api.revokeKey(project.slug, String(formData.get("id")));
   revalidatePath("/keys");
@@ -228,6 +238,7 @@ function memoryReturn(formData: FormData, id: string): string {
 }
 
 export async function setMemoryStatus(formData: FormData) {
+  if (api.isSandbox) return;  // read-only: lib/api would refuse, and this action has nowhere to say so
   const project = await api.currentProject();
   const id = String(formData.get("id"));
   const status = formData.get("status") === "retired" ? "retired" : "active";
@@ -238,6 +249,7 @@ export async function setMemoryStatus(formData: FormData) {
 }
 
 export async function confirmMemory(formData: FormData) {
+  if (api.isSandbox) return;  // read-only: lib/api would refuse, and this action has nowhere to say so
   const project = await api.currentProject();
   const id = String(formData.get("id"));
   await api.confirmMemory(project.slug, id);
@@ -367,6 +379,7 @@ export async function deleteSampleData(_prev: SampleState, _formData: FormData):
 }
 
 export async function retryJob(formData: FormData) {
+  if (api.isSandbox) return;  // read-only: lib/api would refuse, and this action has nowhere to say so
   const project = await api.currentProject();
   await api.retryJob(project.slug, Number(formData.get("jobId")));
   revalidatePath("/sources");
@@ -541,6 +554,7 @@ export async function deleteAudience(formData: FormData) {
 
 /** Rebuild a profile now (owners and admins): one person's, the project's, or all of them. */
 export async function rebuildProfile(formData: FormData) {
+  if (api.isSandbox) return;  // read-only: lib/api would refuse, and this action has nowhere to say so
   const project = await api.currentProject();
   const kind = String(formData.get("subjectKind") ?? "");
   const subject = String(formData.get("subject") ?? "");
@@ -687,6 +701,7 @@ export async function addCategory(_prev: MemoryRulesState, formData: FormData): 
 }
 
 export async function removeCategory(formData: FormData) {
+  if (api.isSandbox) return;  // read-only: lib/api would refuse, and this action has nowhere to say so
   await api.deleteCategory((await api.currentProject()).slug, String(formData.get("slug")));
   revalidatePath("/", "layout");
 }

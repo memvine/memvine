@@ -11,6 +11,9 @@ its own changelog in `legacy/cli/`.)
   which creates an organization, a project holding the sample memory and an empty project of your
   own, shows one recall from the sample, and prints the command that connects an agent. A model
   key is asked for once and can be skipped: the sample needs none.
+- Console: `MEMVINE_SANDBOX=1` (with no `MEMVINE_API_URL`) runs it as a public sandbox, for
+  looking around without installing anything. It holds the sample project, is read-only, needs no
+  sign-in, server or database, and says on every page what it is (`console/README.md`).
 - A server with no model key holds a session's job until it has one. The job used to fail three
   times and stay failed; the log now says that the key is missing.
 

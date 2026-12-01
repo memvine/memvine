@@ -75,7 +75,7 @@ export function ProjectRow({ project, current, lastActivity, created, canManage 
           </button>
           {menu && (
             <div className="absolute right-0 z-20 mt-1 w-44 rounded-lg border border-border-strong bg-surface p-1 shadow-panel" role="menu">
-              <form action={openProject}>
+              <form action={openProject} data-sandbox-allow>
                 <input type="hidden" name="slug" value={project.slug} />
                 <button role="menuitem" className={menuItem}>Open</button>
               </form>

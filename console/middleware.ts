@@ -37,11 +37,13 @@ export function middleware(request: NextRequest) {
   const forward = new Headers(request.headers);
   forward.set("content-security-policy", csp);
   forward.set("x-nonce", nonce);
+  const live = Boolean(process.env.MEMVINE_API_URL);
   const secured = (response: NextResponse) => {
     response.headers.set("Content-Security-Policy", csp);
+    // The public sandbox (lib/sandbox.ts) holds invented memory: keep it out of search results.
+    if (!live && process.env.MEMVINE_SANDBOX) response.headers.set("X-Robots-Tag", "noindex, nofollow");
     return response;
   };
-  const live = Boolean(process.env.MEMVINE_API_URL);
   const configured = Boolean(process.env.MEMVINE_MANAGEMENT_KEY);
   if (path === "/login" || path === "/signup" || path === "/reset") {
     forward.set("x-memvine-login", "1");

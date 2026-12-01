@@ -11,7 +11,9 @@ for work in progress, and serves recall back into each session.
   recall (`recall.py`). Migrations in `server/memvine_server/migrations/` (numbered, applied on
   start; never edit an applied one, add a new file).
 - `console/`: Next.js 15 customer console (`lib/api-live.ts` talks to the server; `lib/api-mock.ts`
-  when `MEMVINE_API_URL` is unset).
+  when `MEMVINE_API_URL` is unset). With `MEMVINE_SANDBOX=1` as well it is the public sandbox: the
+  sample project, read-only (`lib/sandbox.ts`; `lib/api.ts` names the reads it allows, so a new
+  write stays closed there).
 - `plugins/claude-code`, `plugins/codex`: the agent plugins (hooks send turns, recall each prompt).
 - `sdk/typescript`, `sdk/python`; `benchmark/`: the memory check and evaluation harnesses.
 - `site/`: the memvine.dev homepage (static HTML, CSS and a canvas vine; nginx Dockerfile).
