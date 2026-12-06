@@ -1,0 +1,40 @@
+{
+  "name": "memvine",
+  "version": "0.4.0",
+  "description": "Memvine on your machine in one step: team memory for coding agents. npx memvine sets up and starts the server, the console and their database, and asks which model to use.",
+  "license": "MIT",
+  "homepage": "https://memvine.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/memvine/memvine.git",
+    "directory": "packaging/npm/memvine"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "memory",
+    "claude-code",
+    "codex",
+    "mcp"
+  ],
+  "type": "module",
+  "bin": {
+    "memvine": "bin/memvine.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "bin",
+    "server",
+    "console",
+    "README.md",
+    "LICENSE"
+  ],
+  "optionalDependencies": {
+    "memvine-runtime-darwin-arm64": "0.4.0",
+    "memvine-runtime-darwin-x64": "0.4.0",
+    "memvine-runtime-linux-x64": "0.4.0",
+    "memvine-runtime-linux-arm64": "0.4.0"
+  }
+}

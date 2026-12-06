@@ -19,7 +19,11 @@ for work in progress, and serves recall back into each session.
 - `site/`: the memvine.dev homepage (static HTML, CSS and a canvas vine; nginx Dockerfile).
 - `legacy/cli/`: the earlier git-native CLI (npm `memvine`), a separate tool with its own package,
   tests and benchmark. Not part of the service; leave it alone unless asked.
-- `deploy/`: self-hosting with Docker (`deploy/README.md`); `quickstart.sh` is the one-command way to try it. The hosted service's own setup is in the private repository `memvine/memvine-cloud`.
+- `packaging/npm/`: `npx memvine`, the way to try Memvine on one machine with only Node installed
+  (`packaging/npm/README.md`). The `memvine` package holds the CLI, the server wheel and the console
+  prebuilt; one runtime package per platform holds Postgres with pgvector and pgcrypto (static
+  OpenSSL) and uv. State in `~/.memvine/local`. Test through a local registry, never npmjs.
+- `deploy/`: self-hosting with Docker for a team (`deploy/README.md`, `quickstart.sh`). The hosted service's own setup is in the private repository `memvine/memvine-cloud`.
 - `docs/how-memory-works.md` (the guide), `docs/memory-reference.md` (every detail); `docs/plans/` holds parked plans (graph work: on hold, below).
 
 ## Setup and tests

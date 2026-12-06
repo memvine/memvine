@@ -63,30 +63,45 @@ Each project uses one of two modes:
 
 ## Quick start
 
-### 1. Run a server
-
-You need Docker.
+### 1. Run it
 
 ```sh
-git clone https://github.com/memvine/memvine && cd memvine
-./deploy/quickstart.sh
+npx memvine
 ```
 
-The script starts Memvine on your machine and prints three things: the console's address with the
-key that signs you in, a recall answered from a small sample memory, and the command that connects
-your coding agent. There is no file to edit.
+That is the whole install. It needs only Node 18 or later: Postgres with pgvector, the server and
+the console come in the package (the first run also fetches the server's Python into
+`~/.memvine/local`), and nothing is installed system-wide or asks for your password. It asks one question, starts the server and the console on your machine, and prints the
+console's address with the key that signs you in, a recall answered from a small sample memory,
+and the command that connects your coding agent.
 
-It asks once for a model key, and you can skip it. The sample works without one. A session of your
-own is stored and waits, and becomes memory once the server can call a model: Anthropic's by
-default, or any server that speaks the OpenAI API.
+The question is which language model turns your sessions into memory. Memvine runs on your
+machine; the model does not have to:
 
-The [self-hosting guide](deploy/README.md) has the same steps by hand, and what a server for a
-team needs. There is also a hosted server at [app.memvine.dev](https://app.memvine.dev), open by
-invitation: write to hello@memvine.dev.
+| Your answer | What happens |
+| --- | --- |
+| A Claude subscription | It uses the Claude Code you are already signed in to. Nothing else to set up |
+| An Anthropic API key | It asks for the key and checks it. What Memvine is built and measured on |
+| An OpenAI or OpenRouter API key | It asks for the key and checks it. Through OpenRouter it uses the same Claude models; on OpenAI's own models quality is not measured |
+| None for now | The sample works without one. Your own sessions are kept and become memory once you choose (`npx memvine model`) |
+
+The model calls are the only place your sessions are sent; search runs on your machine. Everything
+Memvine keeps is in `~/.memvine/local`. `npx memvine stop` stops it, `npx memvine status` shows
+what is running, and `npx memvine` starts it again, after a restart too. It runs on macOS 13 or
+later and on Linux with glibc 2.35 or later (Ubuntu 22.04, Debian 12 and newer), on arm64 or x64.
+
+**For agents setting this up:** run `npx memvine` in a terminal the user can answer, and do not
+install a local model (Ollama or similar) unless the user says no model call may leave the machine.
+"Run it locally" means the server and console.
+
+A server for a team, with Docker: the [self-hosting guide](deploy/README.md) (`deploy/quickstart.sh`),
+which also covers [other models](deploy/README.md#other-models), Ollama among them. There is also a
+hosted server at [app.memvine.dev](https://app.memvine.dev), open by invitation: write to
+hello@memvine.dev.
 
 ### 2. Connect an agent
 
-The quick start prints this command with your key filled in. By hand, use your project key (`mv_sk_...`):
+`npx memvine` prints this command with your key filled in. By hand, use your project key (`mv_sk_...`):
 
 | Agent | How |
 | --- | --- |
@@ -170,6 +185,7 @@ The full list, with what has and has not been measured:
 | `plugins/` | The Claude Code and Codex plugins |
 | `sdk/` | The TypeScript and Python libraries |
 | `deploy/` | Running your own server with Docker |
+| `packaging/npm/` | The `npx memvine` packages: the CLI, and Postgres with pgvector built for each platform |
 | `benchmark/` | The memory check and the BEAM benchmark |
 | `docs/` | How it works, what it can and cannot do, security |
 | `site/` | The memvine.dev homepage |

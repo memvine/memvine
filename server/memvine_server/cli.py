@@ -182,7 +182,9 @@ def quickstart(org: str = typer.Option("My team", help="the organization to crea
                server: str = typer.Option("http://127.0.0.1:8400", help="where this command reaches the running server"),
                api_url: str = typer.Option("http://localhost:8400", help="the server's address as your agents will use it"),
                console_url: str = typer.Option("http://localhost:3000", help="the console's address in your browser"),
-               email: str = typer.Option("you@example.com", help="the address the connect command names")):
+               email: str = typer.Option("you@example.com", help="the address the connect command names"),
+               model_step: str = typer.Option("", help="what to do to choose a model, when none is set "
+                                              "(default: the Docker setup's deploy/.env)")):
     """Set up a server that has just started: an organization, a project holding the sample
     memory, one recall against it, and an empty project of your own. Prints the keys (shown once)
     and the command that connects an agent. It needs the server running and MEMVINE_MANAGEMENT_KEY
@@ -212,7 +214,7 @@ def quickstart(org: str = typer.Option("My team", help="the organization to crea
         typer.echo(f"error: the server at {server} did not answer ({type(exc).__name__}). Is it running?", err=True)
         raise typer.Exit(1) from exc
     typer.echo(steps.describe(setup, console_url=console_url.rstrip("/"), api_url=api_url.rstrip("/"), email=email,
-                              ready=steps.model_ready()), nl=False)
+                              ready=steps.model_ready(), model_step=model_step or steps.DOCKER_MODEL_STEP), nl=False)
 
 
 @app.command()

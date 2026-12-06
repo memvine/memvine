@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // The dev badge sits over the sidebar's account block.
   devIndicators: false,
+  // The npx memvine package ships the console prebuilt, with only the files it needs to run.
+  ...(process.env.MEMVINE_STANDALONE ? { output: "standalone" as const } : {}),
   ...(allowedOrigins.length ? { experimental: { serverActions: { allowedOrigins } } } : {}),
   async headers() {
     // Every response, static assets included; the Content-Security-Policy (per-request nonce) is

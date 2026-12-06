@@ -86,7 +86,11 @@ def model_ready() -> bool:
     return backend == "claude-cli"
 
 
-def describe(setup: Setup, *, console_url: str, api_url: str, email: str, ready: bool) -> str:
+DOCKER_MODEL_STEP = "put ANTHROPIC_API_KEY in deploy/.env and run `docker compose up -d` in deploy/"
+
+
+def describe(setup: Setup, *, console_url: str, api_url: str, email: str, ready: bool,
+             model_step: str = DOCKER_MODEL_STEP) -> str:
     briefing = "\n".join(f"     | {line}".rstrip() for line in (setup.briefing.strip() or "(recall served nothing)").splitlines())
     lines = [
         "Memvine is running.",
@@ -115,7 +119,6 @@ def describe(setup: Setup, *, console_url: str, api_url: str, email: str, ready:
         lines += [
             "",
             "   No model key is set. The sample works without one. A session of your own is stored and",
-            "   waits: it becomes memory once you put ANTHROPIC_API_KEY in deploy/.env and run",
-            "   `docker compose up -d` in deploy/.",
+            f"   waits: it becomes memory once you {model_step}.",
         ]
     return "\n".join(lines) + "\n"
