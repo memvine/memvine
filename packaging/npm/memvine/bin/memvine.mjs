@@ -310,12 +310,18 @@ async function startConsole() {
     if (!(await portFree(CONSOLE_PORT))) die(`port ${CONSOLE_PORT} is in use by something else. Run with MEMVINE_CONSOLE_PORT=<another port>.`);
     startDetached("console", process.execPath, [path.join(APP, "console", "server.js")], {
       cwd: path.join(APP, "console"),
+      // The sign-in page is served by proxying to localhost:<port>; Node 18 resolves localhost to
+      // ::1 first on many Linux systems, where nothing listens, and every page fails with a 500.
       env: { ...process.env, PORT: String(CONSOLE_PORT), HOSTNAME: "127.0.0.1",
+        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --dns-result-order=ipv4first`.trim(),
         MEMVINE_API_URL: `http://127.0.0.1:${API_PORT}`, MEMVINE_INSECURE_COOKIES: "1" },
     });
   }
   for (let i = 0; i < 60; i++) {
-    try { await fetch(`http://127.0.0.1:${CONSOLE_PORT}/`, { redirect: "manual" }); break; } catch { /* not yet */ }
+    let status = 0;
+    try { status = (await fetch(`http://127.0.0.1:${CONSOLE_PORT}/`, { redirect: "manual" })).status; } catch { /* not yet */ }
+    if (status >= 500) die(`the console answers with an error (${status}); the end of ${path.join(LOGS, "console.log")}:${tail(path.join(LOGS, "console.log"))}`);
+    if (status) break;
     if (!alive("console")) die(`the console stopped; the end of ${path.join(LOGS, "console.log")}:${tail(path.join(LOGS, "console.log"))}`);
     await sleep(500);
   }
