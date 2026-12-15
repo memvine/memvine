@@ -184,7 +184,14 @@ def quickstart(org: str = typer.Option("My team", help="the organization to crea
                console_url: str = typer.Option("http://localhost:3000", help="the console's address in your browser"),
                email: str = typer.Option("you@example.com", help="the address the connect command names"),
                model_step: str = typer.Option("", help="what to do to choose a model, when none is set "
-                                              "(default: the Docker setup's deploy/.env)")):
+                                              "(default: MEMVINE_MODEL_STEP, then the Docker setup's deploy/.env)"),
+               unfinished: bool = typer.Option(False, help="an earlier quickstart here stopped before its keys were shown "
+                                               "(the caller never got them): what it left is removed and setup starts "
+                                               "over, unless that organization already holds someone's work"),
+               as_json: bool = typer.Option(False, "--json", help="print what was set up as JSON, keys included, for a "
+                                            "caller that keeps the keys and tells the person in its own words"),
+               model_note: bool = typer.Option(True, help="end with a note when no model is set; a caller that keeps "
+                                               "what this prints and says so itself, each time, turns it off")):
     """Set up a server that has just started: an organization, a project holding the sample
     memory, one recall against it, and an empty project of your own. Prints the keys (shown once)
     and the command that connects an agent. It needs the server running and MEMVINE_MANAGEMENT_KEY
@@ -201,8 +208,19 @@ def quickstart(org: str = typer.Option("My team", help="the organization to crea
         async with httpx.AsyncClient(base_url=server.rstrip("/"), timeout=120) as http:
             return await steps.quickstart(http, settings.management_key, org_name=org, project_name=project)
 
+    async def start_over():
+        if not await _with_pool(lambda conn: steps.discard_unfinished(conn, org)):
+            return None
+        return await go()
+
     try:
-        setup = _run(go())
+        try:
+            setup = _run(go())
+        except steps.AlreadySetUp:
+            # Left by a setup that stopped partway: nobody holds its keys, so it is replaced.
+            setup = _run(start_over()) if unfinished else None
+            if setup is None:
+                raise
     except steps.AlreadySetUp as exc:
         typer.echo(f"{exc}. Its keys were shown then. Sign in to the console at {console_url} with that organization key, "
                    "or create another organization with `memvine-server create-org`.", err=True)
@@ -213,8 +231,15 @@ def quickstart(org: str = typer.Option("My team", help="the organization to crea
     except httpx.HTTPError as exc:
         typer.echo(f"error: the server at {server} did not answer ({type(exc).__name__}). Is it running?", err=True)
         raise typer.Exit(1) from exc
+    if as_json:
+        import dataclasses
+        import json
+
+        typer.echo(json.dumps(dataclasses.asdict(setup)))
+        return
     typer.echo(steps.describe(setup, console_url=console_url.rstrip("/"), api_url=api_url.rstrip("/"), email=email,
-                              ready=steps.model_ready(), model_step=model_step or steps.DOCKER_MODEL_STEP), nl=False)
+                              ready=steps.model_ready() or not model_note,
+                              model_step=model_step or settings.model_step or steps.DOCKER_MODEL_STEP), nl=False)
 
 
 @app.command()

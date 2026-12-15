@@ -564,7 +564,8 @@ async def thread(thread_id: UUID, request: Request, principal: Principal = Depen
 @app.post("/v1/memories", response_model=MemoryCreated, status_code=201)
 async def create_memory(body: MemoryCreate, request: Request, principal: Principal = Depends(require_project)):
     """Store one fact directly, reconciled against what is known: a changed value supersedes the
-    old one, a repeat merges into it (relation 'same'). With `supersedes`, the caller says which
+    old one, a repeat merges into it (relation 'same'). With `code`, the files the statement names
+    are anchored and the memory goes stale when they change. With `supersedes`, the caller says which
     fact this replaces: no judge is asked, it supersedes that one (relation 'update') and inherits
     its kind, subjects, category, thread, scope and audience unless they are given."""
     state = request.app.state
@@ -587,8 +588,16 @@ async def create_memory(body: MemoryCreate, request: Request, principal: Princip
         except SupersedeError as exc:
             raise HTTPException(exc.status, {"code": exc.code, "message": exc.message}) from exc
         memory = await get_memory(conn, principal.project_id, decision.memory_id)
+        # Anchored as synthesis anchors a session's facts: to the files of the code sent that the
+        # statement (or its quote or subjects) names. The kind is the stored one: with
+        # `supersedes` it may be the replaced fact's.
+        anchored = await code_ops.anchor(
+            conn, principal.project_id, decision.memory_id, kind=memory.kind,
+            text=" ".join([body.statement, body.quote or "", *body.subjects]),
+            code=body.code.model_dump() if body.code else None, relation=decision.relation,
+            actor=event_ops.actor_of(request))
     request.state.audit_target = str(memory.id)
-    return MemoryCreated(memory=memory, relation=decision.relation, related=decision.related_id)
+    return MemoryCreated(memory=memory, relation=decision.relation, related=decision.related_id, anchored=anchored)
 
 
 @app.get("/v1/memories/{memory_id}", response_model=MemoryOut)
@@ -1049,7 +1058,10 @@ async def create_project(body: ProjectCreate, request: Request, admin: Admin = D
             "Ask an owner or admin of this organization, or create a personal project")})
     owner = admin.user_id if body.personal else None
     slug = body.slug or slug_from(body.name)
-    async with request.app.state.pool.connection() as conn:
+    # One transaction: the project and its sample appear together or not at all. Without it the
+    # worker saw each sample source's job the moment it was queued and, given a model, began to
+    # synthesize the source while its memories were still being written, deleting them underneath.
+    async with request.app.state.pool.connection() as conn, conn.transaction():
         org_slug = body.org if admin.is_operator and body.org else None
         if admin.is_operator:
             org = await (await conn.execute("SELECT id FROM organizations WHERE slug = %s", (org_slug or "default",))).fetchone()

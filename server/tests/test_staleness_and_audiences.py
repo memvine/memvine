@@ -339,3 +339,26 @@ async def test_a_restricted_fact_never_merges_into_or_supersedes_a_project_fact(
     assert (await client.get(f"/v1/memories/{shared['memory']['id']}")).json()["status"] == "active"
     as_bob = statements(await recall_as(client, "bob@example.com"))
     assert "The Acme contract renewal price is $40,000 per year." in as_bob and SECRET not in as_bob
+
+
+@pytest.mark.asyncio
+async def test_a_fact_saved_directly_with_its_code_goes_stale_when_the_file_changes(client):
+    """POST /v1/memories anchors as a session does: sent with `code`, a fact naming one of the
+    files goes stale when that file changes. Without `code`, or naming no file, nothing is anchored."""
+    saved = await client.post("/v1/memories", json={
+        "statement": f"Invoice totals in {PATH} must keep the legacy_total field for the Northwind export.",
+        "kind": "semantic", "code": {"repo": REPO, "files": {PATH: "blob-v1", "README.md": "readme-v1"}}})
+    assert saved.status_code == 201, saved.text
+    assert saved.json()["anchored"] == 1 and saved.json()["memory"]["status"] == "active"
+    memory_id = saved.json()["memory"]["id"]
+
+    assert (await check(client, "blob-v1"))["stale"] == 0
+    assert (await check(client, "blob-v2"))["stale"] == 1
+    assert (await client.get(f"/v1/memories/{memory_id}")).json()["status"] == "stale"
+
+    plain = await client.post("/v1/memories", json={"statement": "Refunds over $500 need a human approver.", "kind": "semantic"})
+    assert plain.json()["anchored"] == 0
+    unnamed = await client.post("/v1/memories", json={
+        "statement": "The Northwind support bot may only draft refunds.", "kind": "semantic",
+        "code": {"repo": REPO, "files": {PATH: "blob-v2"}}})
+    assert unnamed.json()["anchored"] == 0

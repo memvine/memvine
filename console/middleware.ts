@@ -49,6 +49,8 @@ export function middleware(request: NextRequest) {
     forward.set("x-memvine-login", "1");
     return secured(NextResponse.next({ request: { headers: forward } }));
   }
+  // The link `npx memvine` opens on the machine it runs on: the route itself checks its one-use code.
+  if (path === "/local-signin") return secured(NextResponse.next({ request: { headers: forward } }));
   if (!live || configured || request.cookies.get("mv_key")) return secured(NextResponse.next({ request: { headers: forward } }));
   // Serve the sign-in page in place rather than redirecting: behind a tunnel or proxy the console
   // only knows its local address (localhost:3400), and an absolute redirect would send the

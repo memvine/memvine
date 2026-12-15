@@ -26,6 +26,28 @@ class AlreadySetUp(QuickstartError):
     """The organization exists: quickstart ran here before, and its keys were shown then."""
 
 
+async def discard_unfinished(conn, org_name: str) -> bool:
+    """Remove what an earlier quickstart left when it stopped partway: the organization it made and
+    whatever of the sample it had written. For a caller that knows the keys were never shown (it
+    never got them), so nobody can be using that organization. It is removed only when it holds
+    nothing a person put there: no member, and no source that is not the sample's. Otherwise it
+    stays and False is returned."""
+    from .sample import SAMPLE_SOURCE
+
+    org = await (await conn.execute("SELECT id FROM organizations WHERE lower(name) = lower(%s)", (org_name,))).fetchone()
+    if not org:
+        return False
+    used = await (await conn.execute(
+        "SELECT EXISTS (SELECT 1 FROM memberships WHERE org_id = %(o)s) "
+        "OR EXISTS (SELECT 1 FROM episodes e JOIN projects p ON p.id = e.project_id "
+        "           WHERE p.org_id = %(o)s AND e.metadata->>'source' IS DISTINCT FROM %(s)s) AS used",
+        {"o": org["id"], "s": SAMPLE_SOURCE})).fetchone()
+    if used["used"]:
+        return False
+    await conn.execute("DELETE FROM organizations WHERE id = %s", (org["id"],))
+    return True
+
+
 @dataclass
 class Setup:
     org: str            # the organization's slug
@@ -35,6 +57,7 @@ class Setup:
     briefing: str       # what recall answered from the sample
     project: str        # the name of the person's own, empty project
     project_key: str    # what an agent connects with
+    project_slug: str = ""   # the project the console opens first for a caller that signs the person in
 
 
 def _bearer(key: str) -> dict[str, str]:
@@ -52,13 +75,13 @@ def _body(response: httpx.Response, doing: str) -> dict:
     return response.json()
 
 
-async def _project(http: httpx.AsyncClient, org_key: str, name: str, *, sample: bool = False) -> tuple[str, str]:
-    """A project and a key for it: (name, key)."""
+async def _project(http: httpx.AsyncClient, org_key: str, name: str, *, sample: bool = False) -> tuple[str, str, str]:
+    """A project and a key for it: (name, key, slug)."""
     made = _body(await http.post("/v1/projects", json={"name": name, "sample": sample}, headers=_bearer(org_key)),
                  f"create the project {name!r}")
     key = _body(await http.post(f"/v1/projects/{made['slug']}/keys", json={"name": "quickstart"}, headers=_bearer(org_key)),
                 f"create a key for {name!r}")
-    return made["name"], key["key"]
+    return made["name"], key["key"], made["slug"]
 
 
 async def quickstart(http: httpx.AsyncClient, operator_key: str, *, org_name: str = "My team",
@@ -67,12 +90,13 @@ async def quickstart(http: httpx.AsyncClient, operator_key: str, *, org_name: st
     if created.status_code == 409:
         raise AlreadySetUp(f"the organization {org_name!r} already exists: quickstart has run here before")
     org = _body(created, "create the organization")
-    sample, sample_key = await _project(http, org["key"], sample_name, sample=True)
+    sample, sample_key, _ = await _project(http, org["key"], sample_name, sample=True)
     recalled = _body(await http.post("/v1/recall", json={"query": QUESTION}, headers=_bearer(sample_key)),
                      "recall from the sample memory")
-    project, project_key = await _project(http, org["key"], project_name)
+    project, project_key, project_slug = await _project(http, org["key"], project_name)
     return Setup(org=org["slug"], org_key=org["key"], sample=sample, question=QUESTION,
-                 briefing=recalled.get("briefing") or "", project=project, project_key=project_key)
+                 briefing=recalled.get("briefing") or "", project=project, project_key=project_key,
+                 project_slug=project_slug)
 
 
 def model_ready() -> bool:

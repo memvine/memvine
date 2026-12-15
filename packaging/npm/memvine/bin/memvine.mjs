@@ -5,11 +5,14 @@
 //
 //   npx memvine            set up and start Memvine (asks which model the first time)
 //   npx memvine model      choose the model again
+//   npx memvine connect    connect your agents (Claude Code, Codex) to your project
+//   npx memvine open       open the console, signed in
 //   npx memvine status     what is running, and where
 //   npx memvine stop       stop Memvine (your memory stays)
 //
-// Everything it keeps (the database, settings, keys, logs, the Python it uses) is in
-// ~/.memvine/local (MEMVINE_LOCAL_DIR). Run it again after a restart to start Memvine again.
+// Everything it keeps (the database, settings, keys, logs, the Python it uses, the embedding model
+// that search uses) is in ~/.memvine/local (MEMVINE_LOCAL_DIR). Run it again after a restart to
+// start Memvine again.
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -37,6 +40,16 @@ const PG_BIN = path.join(APP, "pg", "bin");
 const UV = path.join(APP, "bin", "uv");
 const VENV = path.join(APP, "venv");
 const SERVER_BIN = path.join(VENV, "bin", "memvine-server");
+// The embedding model that search uses is downloaded on the first start. Left to itself it goes to
+// the system's temp folder, which the system empties: Memvine would fetch it again after that, and
+// could not start without a network.
+const MODELS = path.join(HOME_DIR, "models");
+// How a person gives this Memvine a model. The server says it wherever it reports having none.
+const MODEL_STEP = "choose one with npx memvine model";
+// The agent plugins' own scripts, shipped here so connecting needs no second download.
+const AGENTS_DIR = path.join(PKG_DIR, "agents");
+// Where the plugins keep the connection (one file, shared by Claude Code and Codex).
+const CONNECTION = path.join(os.homedir(), ".memvine", "config.json");
 
 const say = (s = "") => process.stdout.write(s + "\n");
 const step = (s) => say(`\n==> ${s}`);
@@ -78,6 +91,12 @@ function readEnv() {
     if (m) env[m[1]] = m[2];
   }
   return env;
+}
+// What the server and its commands run with: this shell's environment, then server.env.
+const serverEnv = () => ({ ...process.env, ...readEnv(), FASTEMBED_CACHE_PATH: MODELS, MEMVINE_MODEL_STEP: MODEL_STEP });
+// The model chosen, as server.env names it; "" before the first choice, "none" for none.
+function modelName() {
+  try { return (fs.readFileSync(ENV_FILE, "utf8").match(/^# model: (.*)$/m) || [])[1] || ""; } catch { return ""; }
 }
 function writePrivate(file, text) {
   fs.writeFileSync(file + ".new", text, { mode: 0o600 });
@@ -126,6 +145,47 @@ function removeOldVersions() {
   for (const v of fs.readdirSync(dir)) if (v !== VERSION) fs.rmSync(path.join(dir, v), { recursive: true, force: true });
 }
 
+// ---------- the `memvine` command: this CLI kept here, and a launcher for it on the PATH ----------
+const DEFAULT_HOME = path.join(os.homedir(), ".memvine", "local");
+const COMMAND_DIR = path.join(os.homedir(), ".local", "bin");
+const COMMAND = path.join(COMMAND_DIR, "memvine");
+const COMMAND_MARK = "# Written by npx memvine";
+const onPath = (bin) => (process.env.PATH || "").split(path.delimiter).some((d) => d && fs.existsSync(path.join(d, bin)));
+/** Keeps a copy of this CLI beside the version it runs (npm's cache is emptied without notice) and
+ *  writes ~/.local/bin/memvine to start it, so `memvine status` works without npx. Returns what to
+ *  call the command in what is said next. Only the install in the usual folder takes the name: one
+ *  in another folder (MEMVINE_LOCAL_DIR) is a second Memvine. A file of that name this did not
+ *  write is left alone. */
+function installCommand() {
+  if (HOME_DIR !== DEFAULT_HOME || process.env.MEMVINE_NO_COMMAND) return "npx memvine";
+  try {
+    const cli = path.join(APP, "cli");
+    if (path.resolve(PKG_DIR) !== cli) {
+      fs.rmSync(cli, { recursive: true, force: true });
+      for (const part of ["bin", "agents", "server", "package.json"]) {
+        fs.cpSync(path.join(PKG_DIR, part), path.join(cli, part), { recursive: true });
+      }
+    }
+    const theirs = fs.existsSync(COMMAND) && !fs.readFileSync(COMMAND, "utf8").includes(COMMAND_MARK);
+    if (theirs) { COMMAND_NOTE = `${COMMAND} is another program, so it was left alone: use npx memvine.`; return "npx memvine"; }
+    fs.mkdirSync(COMMAND_DIR, { recursive: true });
+    fs.writeFileSync(COMMAND, `#!/bin/sh\n${COMMAND_MARK} ${VERSION}: starts the Memvine kept in ${HOME_DIR}.\n` +
+      `exec node "${path.join(cli, "bin", "memvine.mjs")}" "$@"\n`, { mode: 0o755 });
+    fs.chmodSync(COMMAND, 0o755);
+    const reachable = (process.env.PATH || "").split(path.delimiter).includes(COMMAND_DIR);
+    if (!reachable) {
+      COMMAND_NOTE = `The memvine command is in ${COMMAND_DIR}, which is not on your PATH. To use it, add this to your shell profile:\n  export PATH="$HOME/.local/bin:$PATH"`;
+      return "npx memvine";
+    }
+    return "memvine";
+  } catch (e) {
+    COMMAND_NOTE = `The memvine command could not be added (${e.message}): use npx memvine.`;
+    return "npx memvine";
+  }
+}
+let CMD = "npx memvine";    // what the person types, once installCommand has run
+let COMMAND_NOTE = "";
+
 // ---------- the database: its own, on its own port, so a Postgres you already run is untouched ----------
 // `stop` uses the Postgres of the version that started it, which may be older than this one.
 let PG_BIN_OVERRIDE = "";
@@ -150,6 +210,21 @@ function startDatabase() {
   const conn = ["-h", "localhost", "-p", String(PG_PORT), "-U", "memvine"];
   const has = must(pg("psql"), [...conn, "-d", "postgres", "-tAc", "SELECT 1 FROM pg_database WHERE datname='memvine'"], "Checking the database");
   if (!has.includes("1")) must(pg("createdb"), [...conn, "memvine"], "Creating the memvine database");
+}
+
+// ---------- who this is: taken from the machine, never asked ----------
+function quiet(cmd, args) {
+  try { const r = spawnSync(cmd, args, { encoding: "utf8", timeout: 5000 }); return r.status === 0 ? r.stdout.trim() : ""; }
+  catch { return ""; }
+}
+function person() {
+  const user = (() => { try { return os.userInfo().username; } catch { return "you"; } })();
+  const name = quiet("git", ["config", "--global", "user.name"]) || (process.platform === "darwin" ? quiet("id", ["-F"]) : "") || user;
+  // Memories are attributed to this address; it never leaves this machine.
+  const email = quiet("git", ["config", "--global", "user.email"]) || `${user}@localhost`;
+  const first = name.trim().split(/\s+/)[0] || user;
+  const of = `${first}${/s$/i.test(first) ? "'" : "'s"}`;
+  return { name, email, workspace: `${of} workspace`, project: `${of} project` };
 }
 
 // ---------- the model ----------
@@ -261,10 +336,7 @@ async function setModel(mode) {
   else if (mode === "model") die("npx memvine model asks questions: run it in a terminal.");
   const kept = text.split("\n").filter((l) => l && !/^(# model:|ANTHROPIC_API_KEY=|MEMVINE_LLM_[A-Z_]*=)/.test(l));
   writePrivate(ENV_FILE, [...kept, `# model: ${m.name}`, ...m.lines, ""].join("\n"));
-  if (m.name === "none") {
-    say("No model yet. The sample works without one; your own sessions are kept and become memory");
-    say("once you choose one (npx memvine model).");
-  } else say(`Memvine will use ${m.name}.`);
+  say(m.name === "none" ? "No model for now." : `Memvine will use ${m.name}.`);
   return true;
 }
 
@@ -294,9 +366,9 @@ async function startServer(restart) {
   if (!alive("server")) {
     if (!(await portFree(API_PORT))) die(`port ${API_PORT} is in use by something else. Run with MEMVINE_API_PORT=<another port>.`);
     startDetached("server", SERVER_BIN, ["serve", "--host", "127.0.0.1", "--port", String(API_PORT)],
-      { env: { ...process.env, ...readEnv() }, cwd: HOME_DIR });
+      { env: serverEnv(), cwd: HOME_DIR });
   }
-  // The first start downloads the embedding model (~130 MB), so it gets a few minutes.
+  // The first start downloads the embedding model (about 65 MB), so it gets a few minutes.
   for (let i = 0; ; i++) {
     try { if ((await fetch(`http://127.0.0.1:${API_PORT}/health`)).ok) break; } catch { /* not yet */ }
     if (!alive("server")) die(`the server stopped; the end of ${path.join(LOGS, "server.log")}:${tail(path.join(LOGS, "server.log"))}`);
@@ -314,7 +386,7 @@ async function startConsole() {
       // ::1 first on many Linux systems, where nothing listens, and every page fails with a 500.
       env: { ...process.env, PORT: String(CONSOLE_PORT), HOSTNAME: "127.0.0.1",
         NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --dns-result-order=ipv4first`.trim(),
-        MEMVINE_API_URL: `http://127.0.0.1:${API_PORT}`, MEMVINE_INSECURE_COOKIES: "1" },
+        MEMVINE_API_URL: `http://127.0.0.1:${API_PORT}`, MEMVINE_INSECURE_COOKIES: "1", MEMVINE_LOCAL_SIGNIN: SIGNIN_FILE },
     });
   }
   for (let i = 0; i < 60; i++) {
@@ -327,32 +399,161 @@ async function startConsole() {
   }
   say(`Console: ${CONSOLE_URL}`);
 }
+// ---------- the workspace: made once, its keys kept in a file and never shown ----------
+const SETUP_FILE = path.join(HOME_DIR, "setup.json");
+// The console reads this to sign the person in from a link (console/app/local-signin).
+const SIGNIN_FILE = path.join(HOME_DIR, "signin.json");
+/** What setup made here: the keys, the workspace and the sample's answer. A folder set up by 0.4
+ *  has them in quickstart.txt, as the text it printed. */
+function setup() {
+  try { return JSON.parse(fs.readFileSync(SETUP_FILE, "utf8")); } catch { /* not this way */ }
+  try {
+    const old = fs.readFileSync(path.join(HOME_DIR, "quickstart.txt"), "utf8");
+    const key = (prefix) => (old.match(new RegExp(`${prefix}[\\w-]+`)) || [""])[0];
+    if (key("mv_mk_")) {
+      // Kept where this version says the keys are, so that is true for an older install too.
+      const made = { org_key: key("mv_mk_"), project_key: key("mv_sk_"), workspace: "", project: "My project" };
+      writePrivate(SETUP_FILE, JSON.stringify(made, null, 2) + "\n");
+      return made;
+    }
+  } catch { /* not set up yet */ }
+  return null;
+}
 function firstRun() {
-  const file = path.join(HOME_DIR, "quickstart.txt");
-  if (!fs.existsSync(file)) {
-    const out = must(SERVER_BIN, ["quickstart", "--server", `http://127.0.0.1:${API_PORT}`, "--api-url", API_URL,
-      "--console-url", CONSOLE_URL, "--model-step", "choose one with npx memvine model"], "Setting up your organization", { env: { ...process.env, ...readEnv() } });
-    writePrivate(file, out);
+  if (setup()) return false;
+  const who = person();
+  const out = must(SERVER_BIN, ["quickstart", "--server", `http://127.0.0.1:${API_PORT}`, "--api-url", API_URL,
+    // No setup file: no setup here ever finished, so nobody holds its keys. If an earlier attempt
+    // stopped partway, what it left is replaced instead of blocking this one.
+    "--console-url", CONSOLE_URL, "--unfinished", "--org", who.workspace, "--project", who.project, "--email", who.email, "--json"],
+  "Setting up your workspace", { env: serverEnv() });
+  const made = JSON.parse(out.trim().split("\n").pop());
+  writePrivate(SETUP_FILE, JSON.stringify({ ...made, workspace: who.workspace, email: who.email }, null, 2) + "\n");
+  say("");
+  say(`Your workspace is "${who.workspace}", with a project of your own, "${made.project}", in it.`);
+  say(`\nThe project "${made.sample}" holds a small sample memory. Asked "${made.question}", recall answers:\n`);
+  say((made.briefing.trim() || "(recall served nothing)").split("\n").map((l) => `   | ${l}`.trimEnd()).join("\n"));
+  return true;
+}
+/** A link that opens the console signed in: good once, for ten minutes. */
+function signInLink(first) {
+  const made = setup();
+  if (!made || !made.org_key) return "";
+  const code = randomBytes(32).toString("base64url");
+  // The first time, the console opens on the person's own project rather than the sample; later
+  // it opens where they last were.
+  const project = first && made.project_slug ? made.project_slug : undefined;
+  writePrivate(SIGNIN_FILE, JSON.stringify({ code, key: made.org_key, project, expires: Date.now() + 10 * 60 * 1000 }));
+  return `${CONSOLE_URL}/local-signin?code=${code}`;
+}
+function openConsole(first = false) {
+  const link = signInLink(first);
+  if (!link) return say(`Console: ${CONSOLE_URL}`);
+  const opener = process.platform === "darwin" ? "open" : "xdg-open";
+  const shown = process.stdout.isTTY && !process.env.MEMVINE_NO_OPEN && onPath(opener);
+  if (shown) spawn(opener, [link], { stdio: "ignore", detached: true }).on("error", () => {}).unref();
+  say(shown ? `Opening the console in your browser, signed in: ${CONSOLE_URL}` : "The console, signed in (this link works once, for ten minutes):");
+  if (!shown) say(`  ${link}`);
+}
+function running() {
+  say("");
+  say("Memvine is running.");
+  // Said from what is true now: a model can be chosen after the first run.
+  if (["", "none"].includes(modelName())) {
+    say("No model is chosen yet. The sample works without one. A session of your own is stored and");
+    say(`waits: it becomes memory once you ${MODEL_STEP}.`);
   }
-  say("");
-  say(fs.readFileSync(file, "utf8").trimEnd());
-  say("");
-  say(`Kept in ${file} (it holds keys). Logs: ${LOGS}.`);
-  say("Stop Memvine with npx memvine stop; run npx memvine again to start it (after a restart, too).");
+  say(`  ${CMD} open     the console, signed in`);
+  say(`  ${CMD} connect  connect Claude Code or Codex`);
+  say(`  ${CMD} status   what is running`);
+  say(`  ${CMD} stop     stop it (your memory stays); ${CMD} starts it again`);
+  if (COMMAND_NOTE) say(COMMAND_NOTE);
+  say(`Keys, for scripts: ${SETUP_FILE}. Logs: ${LOGS}.`);
+}
+
+// ---------- your agents: found on this machine, connected to your own project ----------
+const AGENTS = [
+  { id: "claude", name: "Claude Code", bin: "claude", connect: connectClaude },
+  { id: "codex", name: "Codex", bin: "codex", connect: connectCodex },
+];
+const lastLines = (r, n = 3) => (r.stderr || r.stdout || "").trim().split("\n").slice(-n).map((l) => "    | " + l).join("\n");
+function agentRun(cmd, args) {
+  try { return spawnSync(cmd, args, { encoding: "utf8", timeout: 180000 }); }
+  catch (e) { return { status: 1, stderr: String(e.message || e), stdout: "" }; }
+}
+function connectClaude() {
+  if (!/memvine@memvine/.test(agentRun("claude", ["plugin", "list"]).stdout || "")) {
+    const added = agentRun("claude", ["plugin", "marketplace", "add", "memvine/memvine"]);
+    // "already" covers a marketplace added before; the install below says if it is unusable.
+    if (added.status !== 0 && !/already/i.test(added.stderr + added.stdout)) return { ok: false, why: lastLines(added) };
+    const installed = agentRun("claude", ["plugin", "install", "memvine@memvine"]);
+    if (installed.status !== 0) return { ok: false, why: lastLines(installed) };
+  }
+  return { ok: true, note: "Sessions you start from now on are remembered." };
+}
+function connectCodex() {
+  // With no key given it uses the connection just saved, registers the MCP server and adds the hooks.
+  const r = agentRun(process.execPath, [path.join(AGENTS_DIR, "bin", "memvine-codex.mjs"), "install"]);
+  if (r.status !== 0) return { ok: false, why: lastLines(r) };
+  return { ok: true, note: "One step left, which Codex asks of every new hook: start codex, type /hooks, and trust the five memvine hooks." };
+}
+/** The key of the person's own project, as setup printed it. */
+const projectKey = () => (setup() || {}).project_key || "";
+async function chooseAgents(found) {
+  if (!process.stdin.isTTY) return null;   // nobody to ask: nothing is connected unasked
+  say("Memvine remembers your sessions in the agents you connect (kept on this machine).");
+  const options = found.map((a) => ({ label: a.name, agents: [a] }));
+  if (found.length > 1) options.push({ label: found.length === 2 ? "Both" : "All of them", agents: found });
+  options.push({ label: "None for now: connect later with npx memvine connect", agents: [] });
+  options.forEach((o, i) => say(`  ${i + 1}) ${o.label}`));
+  const dflt = options.length - 1;   // every agent found
+  for (;;) {
+    const n = Number(await ask(`Choose 1-${options.length} [${dflt}]: `, String(dflt)));
+    if (Number.isInteger(n) && n >= 1 && n <= options.length) return options[n - 1].agents;
+  }
+}
+async function connectAgents() {
+  step("Connecting your agents");
+  const key = projectKey();
+  if (!key) return say(`Your project's key is not in ${SETUP_FILE}, so there is nothing to connect with.`);
+  const found = AGENTS.filter((a) => onPath(a.bin));
+  const byHand = `connect one by hand: https://github.com/memvine/memvine#2-connect-an-agent`;
+  if (!found.length) return say(`Neither Claude Code nor Codex is installed here. Once one is, run npx memvine connect (or ${byHand}).`);
+  // A connection to another Memvine (a team's, the hosted one) is the person's: it is not replaced.
+  let saved = {};
+  try { saved = JSON.parse(fs.readFileSync(CONNECTION, "utf8")); } catch { /* none yet */ }
+  if (saved.apiKey && saved.apiUrl && saved.apiUrl !== API_URL && !process.argv.includes("--replace")) {
+    return say(`This machine is already connected to ${saved.apiUrl}, so it was left as it is.\nTo point your agents at this Memvine instead: npx memvine connect --replace`);
+  }
+  const chosen = await chooseAgents(found);
+  if (chosen === null) return say(`Found ${found.map((a) => a.name).join(" and ")}. To connect: npx memvine connect`);
+  if (!chosen.length) return say("Nothing connected. Your sessions are not remembered until you run npx memvine connect.");
+  const who = person();
+  const saving = agentRun(process.execPath, [path.join(AGENTS_DIR, "lib", "memvine-hook.mjs"), "connect", key, who.email, API_URL]);
+  if (saving.status !== 0 || !/^Connected/m.test(saving.stdout || "")) {
+    return say(`Could not save the connection:\n${lastLines(saving)}\nTry again with npx memvine connect.`);
+  }
+  for (const agent of chosen) {
+    const r = agent.connect();
+    say(r.ok ? `  ${agent.name}: connected. ${r.note}` : `  ${agent.name}: not connected.\n${r.why}\n    Try again with npx memvine connect, or ${byHand}`);
+  }
+  say(`Their sessions go to your own project, as ${who.email}.`);
 }
 
 async function main() {
   const arg = process.argv[2] || "";
-  const mode = { "": "start", start: "start", model: "model", "--model": "model", stop: "stop", status: "status" }[arg];
+  const mode = { "": "start", start: "start", model: "model", "--model": "model", stop: "stop", status: "status", connect: "connect", open: "open" }[arg];
   if (arg === "-h" || arg === "--help" || arg === "help") {
     say("npx memvine          set up and start Memvine (asks which model the first time)");
     say("npx memvine model    choose the model again");
+    say("npx memvine connect  connect your agents (Claude Code, Codex) to your project");
+    say("npx memvine open     open the console, signed in");
     say("npx memvine status   what is running, and where");
     say("npx memvine stop     stop Memvine (your memory stays)");
     say(`\nEverything is kept in ${HOME_DIR}.`);
     return;
   }
-  if (!mode) die(`unknown command ${arg} (npx memvine, npx memvine model, npx memvine status or npx memvine stop)`);
+  if (!mode) die(`unknown command ${arg} (npx memvine, npx memvine model, npx memvine connect, npx memvine open, npx memvine status or npx memvine stop)`);
   fs.mkdirSync(LOGS, { recursive: true });
   fs.chmodSync(HOME_DIR, 0o700);
 
@@ -370,8 +571,7 @@ async function main() {
     say(`  server:   ${alive("server") ? API_URL : "stopped"}`);
     say(`  console:  ${alive("console") ? CONSOLE_URL : "stopped"}`);
     const env = readEnv();
-    const model = fs.existsSync(ENV_FILE) ? (fs.readFileSync(ENV_FILE, "utf8").match(/^# model: (.*)$/m) || [])[1] : "";
-    say(`  model:    ${model || "not chosen"}${env.MEMVINE_LLM_MODEL ? ` (${env.MEMVINE_LLM_MODEL})` : ""}`);
+    say(`  model:    ${modelName() || "not chosen"}${env.MEMVINE_LLM_MODEL ? ` (${env.MEMVINE_LLM_MODEL})` : ""}`);
     return;
   }
 
@@ -387,6 +587,7 @@ async function main() {
   step(`Setting up Memvine ${VERSION} (the first time takes a few minutes)`);
   unpack();
   installServer();
+  CMD = installCommand();
   say("Database, server and console are here.");
 
   step("Starting the database");
@@ -400,7 +601,12 @@ async function main() {
   await startConsole();
   fs.writeFileSync(path.join(HOME_DIR, "version"), VERSION);
   removeOldVersions();
-  firstRun();
+  const fresh = firstRun();
+  // Asked once, when the workspace is made; npx memvine connect asks again whenever wanted.
+  if (fresh || mode === "connect") await connectAgents();
+  running();
+  // The first time, and when asked: the console opens signed in, with no key to paste.
+  if (fresh || mode === "open") { say(""); openConsole(fresh); }
 }
 
 main().catch((e) => {

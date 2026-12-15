@@ -22,7 +22,13 @@ for work in progress, and serves recall back into each session.
 - `packaging/npm/`: `npx memvine`, the way to try Memvine on one machine with only Node installed
   (`packaging/npm/README.md`). The `memvine` package holds the CLI, the server wheel and the console
   prebuilt; one runtime package per platform holds Postgres with pgvector and pgcrypto (static
-  OpenSSL) and uv. State in `~/.memvine/local`. Test through a local registry, never npmjs.
+  OpenSSL) and uv. State in `~/.memvine/local`, the embedding model included. It names the workspace
+  after the person (from the machine, never asked) and connects the agents they choose (Claude Code,
+  Codex) to their own project, which changes `~/.memvine/config.json`, `~/.claude` and `~/.codex`:
+  test it with a `HOME` of its own. Its keys are kept in `setup.json` there and never printed; the
+  console opens signed in through a one-use link (`console/app/local-signin`), so a person on their
+  own machine never pastes a key. Test through a local registry, never npmjs. A package must name nothing of the machine that built it (paths, user
+  name, host name): both build scripts end with `check-clean.sh`, and it must pass before publishing.
 - `deploy/`: self-hosting with Docker for a team (`deploy/README.md`, `quickstart.sh`). The hosted service's own setup is in the private repository `memvine/memvine-cloud`.
 - `docs/how-memory-works.md` (the guide), `docs/memory-reference.md` (every detail); `docs/plans/` holds parked plans (graph work: on hold, below).
 

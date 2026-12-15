@@ -173,8 +173,9 @@ async def run_one(pool, llm: LLM, embedder: Embedder, project_id: UUID | None = 
             return True
         try:
             result = await _dispatch(conn, llm, embedder, job)
+            # A note from an earlier wait (a rate limit, no model key yet) no longer applies.
             await conn.execute(
-                "UPDATE jobs SET status = 'done', finished_at = now(), result = %s WHERE id = %s",
+                "UPDATE jobs SET status = 'done', finished_at = now(), result = %s, error = NULL WHERE id = %s",
                 (json.dumps(result), job["id"]),
             )
         except asyncio.CancelledError:

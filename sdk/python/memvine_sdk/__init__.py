@@ -125,8 +125,13 @@ class Memvine:
 
     def remember(self, statement: str, *, kind: str | None = None, subjects: list[str] | None = None,
                  assertion: str = "stated", audience: str | None = None, standing: bool | None = None,
-                 category: str | None = None, why: str | None = None, supersedes: str | None = None) -> dict:
+                 category: str | None = None, why: str | None = None, supersedes: str | None = None,
+                 code: dict | None = None) -> dict:
         """Store one fact directly; returns the memory and how it related to what was known.
+
+        With `code` ({"repo": ..., "files": {path: git blob hash}}), the files the statement names
+        are anchored at those versions, and the memory goes stale when one changes; `anchored` in
+        the answer counts them.
 
         With `supersedes` (a current memory's id), the statement replaces that memory as a person
         said, without asking the judge (relation "update"); kind, subjects, category, thread and
@@ -134,7 +139,8 @@ class Memvine:
         if supersedes is None:
             kind, subjects, audience = kind or "semantic", subjects or [], audience or "project"
         body = {"statement": statement, "kind": kind, "subjects": subjects, "assertion": assertion,
-                "audience": audience, "standing": standing, "category": category, "why": why, "supersedes": supersedes}
+                "audience": audience, "standing": standing, "category": category, "why": why, "supersedes": supersedes,
+                "code": code}
         return self._call("POST", "/v1/memories", {k: v for k, v in body.items() if v is not None})
 
     def memories(self, *, q: str | None = None, status: str | None = None, kind: str | None = None, limit: int = 50) -> list[dict]:

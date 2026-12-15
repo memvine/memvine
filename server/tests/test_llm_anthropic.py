@@ -59,3 +59,24 @@ async def test_without_a_key_the_backend_says_so_and_sends_nothing(monkeypatch):
     with pytest.raises(LLMNotConfigured, match="ANTHROPIC_API_KEY"):
         await llm.complete("system", "user", max_tokens=200)
     assert sent == []
+
+    # A setup with its own way to choose a model (npx memvine) names that way instead.
+    from memvine_server.config import settings
+
+    monkeypatch.setattr(settings, "model_step", "choose one with npx memvine model")
+    with pytest.raises(LLMNotConfigured, match="no model key is set: choose one with npx memvine model"):
+        await llm.complete("system", "user", max_tokens=200)
+
+
+def test_a_bracketed_ipv6_address_in_no_proxy_does_not_stop_a_client_being_made(monkeypatch):
+    import httpx
+
+    from memvine_server.config import tolerate_bracketed_no_proxy
+
+    monkeypatch.setenv("NO_PROXY", "localhost, [::1],.northwind.example")
+    with pytest.raises(httpx.InvalidURL):   # what httpx does with it as given
+        httpx.AsyncClient()
+    tolerate_bracketed_no_proxy()
+    import os
+    assert os.environ["NO_PROXY"] == "localhost,::1,.northwind.example"
+    httpx.AsyncClient()

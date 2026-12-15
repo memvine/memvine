@@ -474,6 +474,9 @@ class MemoryCreate(BaseModel):
         default=None,
         description="The id of a current memory this statement replaces, as a person said: no judge is asked, the new "
                     "memory supersedes it and inherits its kind, subjects, category, thread, scope and audience unless given.")
+    # The code the statement is about, as sessions send it: a file the statement names is anchored
+    # at this version, so the memory goes stale when that file changes (`anchored` in the answer).
+    code: CodeContext | None = None
 
 
 class MemoryShare(BaseModel):
@@ -493,6 +496,9 @@ class MemoryCreated(BaseModel):
     memory: MemoryOut
     relation: str
     related: UUID | None = None
+    # How many files of the `code` sent the memory is now anchored to: 0 when none was sent, when
+    # the statement names none of them, or when the memory's kind never goes stale.
+    anchored: int = 0
 
 
 class MemoryPatch(BaseModel):

@@ -73,6 +73,11 @@ def test_without_a_model_key_it_says_what_will_not_work_yet():
     assert "No model key is set" in text and "ANTHROPIC_API_KEY" in text
     assert "(recall served nothing)" in text
 
+    # A setup with its own way to choose a model names it, and not the Docker setup's file.
+    text = steps.describe(setup, console_url="http://localhost:3000", api_url="http://localhost:8400",
+                          email="you@example.com", ready=False, model_step="choose one with npx memvine model")
+    assert "becomes memory once you choose one with npx memvine model." in text and "deploy/.env" not in text
+
 
 def test_model_ready_reads_the_backend_and_its_key(monkeypatch):
     from memvine_server.config import settings
@@ -89,3 +94,71 @@ def test_model_ready_reads_the_backend_and_its_key(monkeypatch):
     assert steps.model_ready() is True
     monkeypatch.setattr(settings, "llm_backend", "fake")
     assert steps.model_ready() is False
+
+
+@needs_db
+@pytest.mark.asyncio
+async def test_the_worker_cannot_touch_a_sample_while_it_is_being_written(client, monkeypatch):
+    """With a model set, the worker took a sample source's job the moment it was queued and
+    synthesized it while the sample's memories were still being written: it deleted the memory
+    just inserted, and the project's creation failed (500). The project and its sample are now
+    written in one transaction, so the worker sees nothing of them until they are whole."""
+    from memvine_server import sample
+    from memvine_server.main import app
+    from memvine_server.worker import run_one
+
+    seen = []
+    insert = sample.insert_item
+
+    async def insert_while_a_worker_looks(conn, project_id, *args, **kwargs):
+        new_id = await insert(conn, project_id, *args, **kwargs)
+        # Another connection, as the worker's is, right after a memory is written and before its
+        # source's job is marked done: it must find no job of this half-written project.
+        seen.append(await run_one(app.state.pool, app.state.llm, app.state.embedder, project_id))
+        return new_id
+
+    monkeypatch.setattr(sample, "insert_item", insert_while_a_worker_looks)
+    setup = await steps.quickstart(client, OPERATOR, org_name=f"Team {uuid.uuid4().hex[:8]}",
+                                   project_name=f"Mine {uuid.uuid4().hex[:6]}", sample_name=f"Sample {uuid.uuid4().hex[:6]}")
+    assert seen and not any(seen), "the worker ran a job of a sample that was not finished"
+    assert "launch" in setup.briefing.lower()
+
+
+@needs_db
+@pytest.mark.asyncio
+async def test_what_an_unfinished_quickstart_left_is_replaced_unless_it_holds_work(client):
+    """A quickstart that stopped partway leaves its organization behind and no keys with anyone;
+    run again, it found the organization and refused. A caller that never got the keys may now
+    have the leftover removed, but never an organization someone has put work in."""
+    from memvine_server.main import app
+
+    org, mine, sample = f"Team {uuid.uuid4().hex[:8]}", f"Mine {uuid.uuid4().hex[:6]}", f"Sample {uuid.uuid4().hex[:6]}"
+    await steps.quickstart(client, OPERATOR, org_name=org, project_name=mine, sample_name=sample)
+    with pytest.raises(steps.AlreadySetUp):
+        await steps.quickstart(client, OPERATOR, org_name=org, project_name=mine, sample_name=sample)
+
+    # Only the sample is in it: removed, and setup runs again under the same names.
+    async with app.state.pool.connection() as conn:
+        assert await steps.discard_unfinished(conn, org)
+        assert not await steps.discard_unfinished(conn, org), "nothing left to remove"
+    setup = await steps.quickstart(client, OPERATOR, org_name=org, project_name=mine, sample_name=sample)
+
+    # A session of someone's own has arrived: it is theirs, and stays.
+    sent = await client.post("/v1/ingest", headers=bearer(setup.project_key), json={"items": [
+        {"id": "s1", "content": "## Dana\nNorthwind invoices are numbered per customer.", "timestamp": "2026-12-01T10:00:00Z"}]})
+    assert sent.status_code == 202, sent.text
+    async with app.state.pool.connection() as conn:
+        assert not await steps.discard_unfinished(conn, org)
+    projects = (await client.get("/v1/projects", headers=bearer(setup.org_key))).json()
+    assert sorted(p["name"] for p in projects) == sorted([sample, mine])
+
+
+def test_setup_can_be_handed_to_a_caller_as_json_with_its_keys():
+    """`quickstart --json`: `npx memvine` keeps the keys in a file and never prints them."""
+    import dataclasses
+    import json
+
+    setup = steps.Setup(org="dana-s-workspace", org_key="mv_mk_ORG", sample="Sample", question=steps.QUESTION,
+                        briefing="The launch moved to 31 Dec.", project="My project", project_key="mv_sk_MINE")
+    made = json.loads(json.dumps(dataclasses.asdict(setup)))
+    assert made["org_key"] == "mv_mk_ORG" and made["project_key"] == "mv_sk_MINE" and made["briefing"]

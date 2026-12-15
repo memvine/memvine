@@ -1,5 +1,21 @@
+import os
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def tolerate_bracketed_no_proxy() -> None:
+    """NO_PROXY may list an IPv6 address in brackets ("localhost,[::1]"), as curl and Go accept.
+    httpx (the model clients, the quick start) raises InvalidURL on it when a client is made, so
+    no model could be called at all. The brackets are taken off, which httpx reads as the same host."""
+    for name in ("NO_PROXY", "no_proxy"):
+        value = os.environ.get(name)
+        if value and "[" in value:
+            os.environ[name] = ",".join(
+                h.strip()[1:-1] if h.strip().startswith("[") and h.strip().endswith("]") else h for h in value.split(","))
+
+
+tolerate_bracketed_no_proxy()
 
 
 class Settings(BaseSettings):
@@ -60,6 +76,10 @@ class Settings(BaseSettings):
     claude_cli_model_fast: str = "haiku"
     # Simultaneous `claude -p` calls. Rate limits pause the job (worker.py), so more than one is safe.
     claude_cli_concurrency: int = 1
+    # What a person does to give this server a model, in the words of the setup that started it
+    # (`npx memvine` sets it: "choose one with npx memvine model"). Said wherever the server
+    # reports that it has none: a waiting job's note, the quick start's last lines.
+    model_step: str = ""
 
     # Embeddings: fastembed (local BGE-small, 384 dims, downloaded on first use) or fake (tests).
     embeddings_backend: str = "fastembed"

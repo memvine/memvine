@@ -373,7 +373,9 @@ async def test_a_job_waits_for_a_model_key_without_spending_an_attempt(client):
     async with app.state.pool.connection() as conn:
         await conn.execute("UPDATE jobs SET run_after = now() WHERE project_id = %s", (project_id,))
     assert await run_one(app.state.pool, app.state.llm, app.state.embedder, project_id)
-    assert (await client.get("/v1/jobs")).json()["jobs"][0]["status"] == "done"
+    job = (await client.get("/v1/jobs")).json()["jobs"][0]
+    assert job["status"] == "done"
+    assert job["error"] is None     # the note about the missing key went with the wait
 
 
 @pytest.mark.asyncio

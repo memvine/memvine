@@ -231,6 +231,8 @@ export interface RememberOptions {
   /** The id of a current memory this statement replaces, as a person said: no judge is asked, it
    *  supersedes that memory and inherits its kind, subjects, category, thread and audience unless given. */
   supersedes?: string;
+  /** The code the statement is about: repo-relative paths with their git blob hashes. */
+  code?: { repo: string; commit?: string; files: Record<string, string> };
 }
 
 const iso = (v: string | Date | undefined) => (v instanceof Date ? v.toISOString() : v);
@@ -326,13 +328,14 @@ export class Memvine {
   }
 
   /** Store one fact directly; returns the memory and how it related to what was known. With
-   *  `supersedes`, it replaces that memory (relation "update") and inherits what is not given. */
+   *  `supersedes`, it replaces that memory (relation "update") and inherits what is not given. With
+   *  `code`, the files the statement names are anchored and the memory goes stale when one changes. */
   remember(statement: string, o: RememberOptions = {}) {
     const fill = !o.supersedes; // a correction inherits these from the memory it replaces
-    return this.call<{ memory: Memory; relation: string; related: string | null }>("POST", "/v1/memories", {
+    return this.call<{ memory: Memory; relation: string; related: string | null; anchored: number }>("POST", "/v1/memories", {
       statement, kind: o.kind ?? (fill ? "semantic" : undefined), subjects: o.subjects ?? (fill ? [] : undefined),
       assertion: o.assertion ?? "stated", audience: o.audience ?? (fill ? "project" : undefined), standing: o.standing,
-      category: o.category, why: o.why, supersedes: o.supersedes,
+      category: o.category, why: o.why, supersedes: o.supersedes, code: o.code,
     });
   }
 

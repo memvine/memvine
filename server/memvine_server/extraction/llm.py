@@ -66,7 +66,8 @@ class AnthropicLLM:
 
         # An empty key reaches the SDK as a TypeError about headers; say what is missing instead.
         if not (getattr(self._client, "api_key", True) or getattr(self._client, "auth_token", None)):
-            raise LLMNotConfigured("no model key is set: give the server ANTHROPIC_API_KEY and restart it")
+            raise LLMNotConfigured(
+                f"no model key is set: {settings.model_step or 'give the server ANTHROPIC_API_KEY and restart it'}")
         try:
             response = await self._create(system, user, max_tokens)
         except (anthropic.RateLimitError, anthropic.InternalServerError) as exc:

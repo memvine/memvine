@@ -70,12 +70,17 @@ npx memvine
 ```
 
 That is the whole install. It needs only Node 18 or later: Postgres with pgvector, the server and
-the console come in the package (the first run also fetches the server's Python into
-`~/.memvine/local`), and nothing is installed system-wide or asks for your password. It asks one question, starts the server and the console on your machine, and prints the
-console's address with the key that signs you in, a recall answered from a small sample memory,
-and the command that connects your coding agent.
+the console come in the package (the first run also fetches the server's Python and the small
+embedding model that search uses into `~/.memvine/local`), and nothing is installed system-wide or asks for your password. It asks two questions, starts the server and the console on your machine, shows a recall answered
+from a small sample memory, and opens the console in your browser already signed in: there is no
+key to paste (`memvine open` does it again; the keys, for scripts, are in `~/.memvine/local/setup.json`).
+It also adds the `memvine` command (a small launcher in `~/.local/bin`), so after the first run it is
+`memvine status`, `memvine open`, `memvine stop`; where that folder is not on your PATH it says so,
+and `npx memvine ...` does the same.
+It makes a workspace named after you (the name your machine has for you) with a project of your
+own in it, and connects the coding agents you choose to that project.
 
-The question is which language model turns your sessions into memory. Memvine runs on your
+The first question is which language model turns your sessions into memory. Memvine runs on your
 machine; the model does not have to:
 
 | Your answer | What happens |
@@ -84,6 +89,12 @@ machine; the model does not have to:
 | An Anthropic API key | It asks for the key and checks it. What Memvine is built and measured on |
 | An OpenAI or OpenRouter API key | It asks for the key and checks it. Through OpenRouter it uses the same Claude models; on OpenAI's own models quality is not measured |
 | None for now | The sample works without one. Your own sessions are kept and become memory once you choose (`npx memvine model`) |
+
+The second question is which of your agents to connect: Claude Code, Codex, both, or none for now.
+It lists only the ones it finds on your machine. For those you choose it installs the Memvine
+plugin and saves the connection, so the next session you start is remembered; Codex asks you to
+trust the new hooks once (`/hooks`). `npx memvine connect` asks again later. A machine already
+connected to another Memvine server is left as it is.
 
 The model calls are the only place your sessions are sent; search runs on your machine. Everything
 Memvine keeps is in `~/.memvine/local`. `npx memvine stop` stops it, `npx memvine status` shows
@@ -101,7 +112,7 @@ hello@memvine.dev.
 
 ### 2. Connect an agent
 
-`npx memvine` prints this command with your key filled in. By hand, use your project key (`mv_sk_...`):
+`npx memvine` does this for Claude Code and Codex (`npx memvine connect` to do it again). By hand, or for a server that is not on your machine, use your project key (`mv_sk_...`):
 
 | Agent | How |
 | --- | --- |

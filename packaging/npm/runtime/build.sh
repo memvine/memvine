@@ -205,4 +205,5 @@ cp "$work/pgvector-$PGVECTOR_VERSION/LICENSE" "$out/LICENSES/pgvector.txt"
 cp "$work/openssl-$OPENSSL_VERSION/LICENSE.txt" "$out/LICENSES/openssl.txt"
 cp "$work"/uv-"$uv_triple"/LICENSE* "$out/LICENSES/" 2>/dev/null || \
   echo "uv $UV_VERSION is dual-licensed MIT or Apache-2.0: https://github.com/astral-sh/uv" > "$out/LICENSES/uv.txt"
+"$HERE/../check-clean.sh" "$out"
 echo "Built $out ($(du -sh "$out" | cut -f1))"

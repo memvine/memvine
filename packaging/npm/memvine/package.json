@@ -1,6 +1,6 @@
 {
   "name": "memvine",
-  "version": "0.4.0",
+  "version": "0.5.4",
   "description": "Memvine on your machine in one step: team memory for coding agents. npx memvine sets up and starts the server, the console and their database, and asks which model to use.",
   "license": "MIT",
   "homepage": "https://memvine.dev",
@@ -28,6 +28,7 @@
     "bin",
     "server",
     "console",
+    "agents",
     "README.md",
     "LICENSE"
   ],
