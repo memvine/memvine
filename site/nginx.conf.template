@@ -14,7 +14,7 @@ server {
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     # Every page and file is checked with the server before it is reused (a 304 when unchanged).
     # A week-long cache on the stylesheet once left returning visitors with a new page in old
-    # styles; the pages ask for styles.css?v=2 and vine.js?v=2 to step past those cached copies.
+    # styles; the pages ask for their sheets and scripts with a ?v= number to step past those cached copies.
     # No location sets a header of its own: one that did would lose all of these.
     add_header Cache-Control "no-cache" always;
 

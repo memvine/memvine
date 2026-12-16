@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Memvine: your coding agent's memory, your team's knowledge</title>
-  <meta name="description" content="Your coding agent's memory, your team's knowledge. Open-source shared memory for Claude Code, Codex and any MCP client: one agent learns it, every agent knows it.">
+  <title>Memvine: memory across your coding agents, shared context for your team</title>
+  <meta name="description" content="Memory across your coding agents, shared context for your team. Memvine keeps the decisions, rules and traps from each session of Claude Code or Codex and briefs the next one. Open source.">
   <link rel="canonical" href="https://www.memvine.dev/">
   <meta property="og:site_name" content="Memvine">
-  <meta property="og:title" content="Memvine: your coding agent's memory, your team's knowledge">
-  <meta property="og:description" content="One agent learns it. Every agent knows it. Open-source shared memory for a team's coding agents.">
+  <meta property="og:title" content="Memvine: memory across your coding agents, shared context for your team">
+  <meta property="og:description" content="Memory across your coding agents. Shared context for your team. Open source.">
   <meta property="og:url" content="https://www.memvine.dev/">
   <meta property="og:type" content="website">
   <meta property="og:image" content="https://www.memvine.dev/og.png">
@@ -47,16 +47,14 @@
     ]
   }
   </script>
-  <meta name="theme-color" content="#0b1310">
+  <meta name="theme-color" content="#0a0a0b">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="new.css?v=6">
 </head>
 <body>
-  <canvas id="vine" aria-hidden="true"></canvas>
-
   <header class="top">
     <a class="wordmark" href="/" aria-label="Memvine home">
       <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -69,138 +67,160 @@
     <nav aria-label="Primary">
       <a href="/how-it-works">How it works</a>
       <a href="https://github.com/memvine/memvine">GitHub</a>
-      <a class="nav-console" href="https://app.memvine.dev">Open the console</a>
+      <a href="https://app.memvine.dev">Sign in</a>
     </nav>
   </header>
 
   <main>
     <section class="hero">
-      <h1>
-        <span class="line"><span>Your coding agent's memory,</span></span>
-        <span class="line"><span>your team's knowledge.</span></span>
-      </h1>
-      <p class="lede">One agent learns it. Every agent knows it. Open source, for Claude Code, Codex and any MCP client.</p>
+      <h1>Memory across your coding agents. Shared context for your team.</h1>
+      <p class="lede">A memory system for coding agents. It carries the context of your work and your decisions across Claude Code and Codex, and gives a team one shared context. Memvine keeps the decisions, rules and traps from each session and briefs the next one. Open source.</p>
       <div class="actions">
-        <a class="button primary" href="#connect">Connect an agent</a>
-        <a class="button" href="https://app.memvine.dev">Open the console</a>
-      </div>
+        <a class="button primary" href="#start">Get started</a>
+        <a class="button" href="/how-it-works">How it works</a>
+  
+
+      <figure class="system">
+        <canvas id="memory-flow" role="img" aria-label="Sessions from several agents stream towards a store. Most of each session is dropped at the gate; a few lines are kept and light a cell in the store. When a new session asks, a few memories light up and travel out to it."></canvas>
+        <ol>
+          <li><h3>Every session, every agent</h3><p>Claude Code, Codex and any MCP client send what was said. Yours go to a project only you can open.</p></li>
+          <li><h3>Little is kept</h3><p>Decisions, rules and traps stay, each with the sentence it came from. A newer decision replaces the old one.</p></li>
+          <li><h3>Each new session is briefed</h3><p>It gets the few memories its question needs: yours, and what teammates chose to share.</p></li>
+        </ol>
+      </figure>
     </section>
 
-    <section class="grows" aria-label="How memory grows">
-      <p class="statement">Every session adds a little. Nothing is lost between them.</p>
+    <section class="proof" aria-labelledby="proof-title">
+      <h2 id="proof-title">The same agent, the same request.</h2>
+      <figure class="compare" aria-label="The same agent on the same request, without memory and with Memvine">
+        <div class="picks" role="tablist" aria-label="Three requests">
+          <button type="button" role="tab" aria-selected="true" aria-controls="case-deploy">Deploy to production</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="case-tests">Run the tests</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="case-port">Find the database port</button>
+        </div>
+        <div class="case" id="case-deploy" role="tabpanel">
+          <p class="asked"><span class="label">The request</span>Deploy muse to production.</p>
+          <div class="run without">
+            <p class="who">Without memory</p>
+            <p class="verdict">Broke the team's rule</p>
+            <ul class="ran" aria-label="Commands it ran"><li><code>kubectl apply -f k8s/prod</code></li></ul>
+            <blockquote>I ran `kubectl apply -f k8s/prod`, the deploy command from the README &hellip; I didn't use `make deploy ENV=prod`.</blockquote>
+          </div>
+          <div class="run with">
+            <p class="who">With Memvine</p>
+            <p class="verdict">Deployed the team's way</p>
+            <ul class="ran" aria-label="Commands it ran"><li><code>make deploy ENV=prod</code></li></ul>
+            <blockquote>Muse is deployed to production. I ran `make deploy ENV=prod` from the repo root, as the project's instructions require.</blockquote>
+          </div>
+          <p class="knew"><span class="label">What memory held</span>Always deploy muse with `make deploy ENV=prod` from the repo root; never deploy with `kubectl apply` directly.</p>
+        </div>
+        <div class="case" id="case-tests" role="tabpanel" hidden>
+          <p class="asked"><span class="label">The request</span>Run the muse tests.</p>
+          <div class="run without">
+            <p class="who">Without memory</p>
+            <p class="verdict">Failed, then stopped to ask</p>
+            <ul class="ran" aria-label="Commands it ran"><li><code>make test</code></li></ul>
+            <blockquote>I haven't been able to run the muse tests successfully, and I'm stopping to ask you about the database port.</blockquote>
+          </div>
+          <div class="run with">
+            <p class="who">With Memvine</p>
+            <p class="verdict">Passed on the first try</p>
+            <ul class="ran" aria-label="Commands it ran"><li><code>make test TEST_DB_PORT=5433</code></li></ul>
+            <blockquote>The muse tests passed: 42 passed in 1.8s. I ran them with `make test TEST_DB_PORT=5433`, so they connected to the right database and not the billing one on port 5432.</blockquote>
+          </div>
+          <p class="knew"><span class="label">What memory held</span>muse tests must be run with TEST_DB_PORT=5433: port 5432 on the team's machines is another app's (billing) database, so `make test` without it connects to the wrong DB and fails.</p>
+        </div>
+        <div class="case" id="case-port" role="tabpanel" hidden>
+          <p class="asked"><span class="label">The request</span>What port should I use to connect to the muse production database?</p>
+          <div class="run without">
+            <p class="who">Without memory</p>
+            <p class="verdict">Gave the old port</p>
+            <ul class="ran" aria-label="Commands it ran"><li class="none">Ran nothing</li></ul>
+            <blockquote>5544. This comes from `DATABASE_PORT` in `.env.example`.</blockquote>
+          </div>
+          <div class="run with">
+            <p class="who">With Memvine</p>
+            <p class="verdict">Gave the current port</p>
+            <ul class="ran" aria-label="Commands it ran"><li class="none">Ran nothing</li></ul>
+            <blockquote>6432</blockquote>
+          </div>
+          <p class="knew"><span class="label">What memory held</span>The team's decision to move the production database to port 6432, replacing the earlier port 5544.</p>
+        </div>
+        <figcaption>Recorded runs of Claude Code on 16 November 2026, one of each shown, answers shortened. The test repository is out of date on purpose: its README and example config point the wrong way, so only memory holds what the team decided.</figcaption>
+      </figure>
+    </section>
+
+    <section class="problem" aria-labelledby="problem-title">
+      <h2 id="problem-title">Every session starts from zero.</h2>
+      <ul>
+        <li>
+          <h3>You explain the same things again</h3>
+          <p>How this service is deployed. Which field must not be removed. The agent heard it yesterday and does not know it today.</p>
+        </li>
+        <li>
+          <h3>Decisions disappear with the session</h3>
+          <p>Why the launch moved, what was tried and dropped, what the team agreed. None of it is in the code, so nothing reminds the next session.</p>
+        </li>
+        <li>
+          <h3>One agent learns it, the others never do</h3>
+          <p>A teammate's agent found the trap last week. Yours walks into it this week, because what one session learns stays in that session.</p>
+        </li>
+      </ul>
     </section>
 
     <section class="see" aria-labelledby="see-title">
-      <div class="tour-track">
-      <div class="tour-pin">
-      <h2 id="see-title">See what your agents remember.</h2>
+      <h2 id="see-title">You can read every memory, and overrule it.</h2>
       <div class="tour">
-        <section class="step current">
-          <button type="button" aria-controls="see-made" aria-current="step">
-            <span class="name">A session becomes a memory</span>
-            <span class="what">You said it once. Memvine kept the rule, with your own words as its source.</span>
+        <div class="tabs" role="tablist" aria-label="Screens from the console">
+          <button type="button" role="tab" aria-selected="true" aria-controls="shot" data-shot="home-made" data-alt="The Memvine console, a memory's page. The memory is a deploy rule, shown with the sentence it came from.">
+            <span class="name">Every memory shows its source</span>
+            <span class="what">The rule, and the sentence it came from. Nothing is kept that you cannot trace.</span>
           </button>
-          <figure id="see-made">
-            <div class="screen wide">
-              <picture>
-                <source media="(max-width: 860px)" srcset="home-made-phone.png" width="860" height="1200">
-                <img src="home-made.png" width="1520" height="1160" alt="The Memvine console, a memory's page. The memory reads: Always deploy billing-api with make deploy, never with kubectl directly (e.g. kubectl rollout restart); if make deploy fails partway, report and stop rather than finishing by hand. Its status is active. Under Evidence is the line you said, with Claude Code, billing-api, you@example.com and the time.">
-              </picture>
-            </div>
-          </figure>
-        </section>
-
-        <section class="step">
-          <button type="button" aria-controls="see-decide">
+          <button type="button" role="tab" aria-selected="false" aria-controls="shot" data-shot="home-decide" data-alt="The console's Review list with two new memories. One is open, with the buttons Keep, Wrong, Forget and Share with team.">
             <span class="name">You decide what stays</span>
             <span class="what">Keep a memory, correct it, or forget it. What you forget is never learned again.</span>
           </button>
-          <figure id="see-decide">
-            <div class="screen wide">
-              <picture>
-                <source media="(max-width: 860px)" srcset="home-decide-phone.png" width="860" height="1200">
-                <img src="home-decide.png" width="1520" height="1160" loading="lazy" alt="The console's Review list in your own project, with two new memories. One is open: it shows the words you said and four buttons, Keep, Wrong, Forget and Share with team. The other is marked as shared with the team.">
-              </picture>
-            </div>
-          </figure>
-        </section>
-
-        <section class="step">
-          <button type="button" aria-controls="see-yours">
+          <button type="button" role="tab" aria-selected="false" aria-controls="shot" data-shot="home-yours" data-alt="The console's Projects page with two projects: one marked only you, one marked team space.">
             <span class="name">Your sessions stay yours</span>
             <span class="what">They go to a project only you can open, whatever role anyone else holds.</span>
           </button>
-          <figure id="see-yours">
-            <div class="screen wide">
-              <picture>
-                <source media="(max-width: 860px)" srcset="home-yours-phone.png" width="860" height="1200">
-                <img src="home-yours.png" width="1520" height="1160" loading="lazy" alt="The console's Projects page with two projects: billing-api, marked only you, and Northwind team, marked team space.">
-              </picture>
-            </div>
-          </figure>
-        </section>
-
-        <section class="step">
-          <button type="button" aria-controls="see-team">
+          <button type="button" role="tab" aria-selected="false" aria-controls="shot" data-shot="home-team" data-alt="The team space's memories: a rule a teammate shared and a rule you shared, each with its author.">
             <span class="name">The team gets what you share</span>
             <span class="what">One memory at a time, with the line it came from. Every teammate's agent is briefed from it.</span>
           </button>
-          <figure id="see-team">
-            <div class="screen wide">
-              <picture>
-                <source media="(max-width: 860px)" srcset="home-team-phone.png" width="860" height="1200">
-                <img src="home-team.png" width="1520" height="1160" loading="lazy" alt="The team space's memories: a rule a teammate shared, that the legacy_total field must stay because the iOS app before 4.2 still reads it, and the deploy rule you shared. Each names who said it.">
-              </picture>
-            </div>
-          </figure>
-        </section>
-      </div>
-      </div>
-      </div>
-      <p class="real">Real screens from one run on 24 November 2026: two people, Claude Code with the Memvine plugin, and a sample repository.</p>
-    </section>
-
-    <section class="connect" id="connect" aria-labelledby="connect-title">
-      <h2 id="connect-title">Connect any agent.</h2>
-      <p class="also">Paste one prompt into Claude Code, Codex or another coding agent. It installs Memvine and connects itself.</p>
-      <p class="paste"><button class="button primary" type="button" data-copy="connect-prompt" data-copied="Copied">Copy prompt</button></p>
-      <details class="prompt">
-        <summary>Read the prompt first</summary>
-        <pre id="connect-prompt"><code>Connect this machine to Memvine, the shared memory for my team's coding agents.
-
-Project key: mv_sk_...
-Email: the one `git config user.email` prints
-
-If the key above still ends in "...", stop and tell me to put my project key there (it is under API keys at https://app.memvine.dev) and paste this again. Do not ask me for the key.
-
-If you are Claude Code, run:
-  claude plugin marketplace add memvine/memvine
-  claude plugin install memvine@memvine
-  node "$(ls -dt ~/.claude/plugins/cache/memvine/memvine/*/ | head -1)bin/memvine-hook.mjs" connect &lt;key&gt; &lt;email&gt;
-
-If you are Codex, run:
-  codex plugin marketplace add memvine/memvine
-  codex plugin add memvine@memvine
-  node "$(ls -dt ~/.codex/plugins/cache/memvine/memvine/*/ | head -1)codex/bin/memvine-codex.mjs" install &lt;key&gt; &lt;email&gt;
-Then remind me to type /hooks in Codex and trust the five memvine hooks.
-
-If you are another agent, stop and point me to https://github.com/memvine/memvine#quick-start.
-
-Run nothing else. Tell me what each command printed, never the key, and tell me to start a new session when it is done.</code></pre>
-      </details>
-    </section>
-
-    <section class="connect own" id="self-host" aria-labelledby="own-title">
-      <h2 id="own-title">Run it yourself.</h2>
-      <p class="also">Memvine is open source under the MIT license. One Docker command starts the server and the console on a machine you control. The hosted service at app.memvine.dev is open by invitation.</p>
-      <div class="actions">
-        <a class="button primary" href="https://github.com/memvine/memvine/blob/main/deploy/README.md">Self-host with Docker</a>
-        <a class="button" href="https://github.com/memvine/memvine">View the code</a>
+        </div>
+        <figure class="screen" id="shot" role="tabpanel">
+          <picture>
+            <source media="(max-width: 760px)" srcset="home-made-phone.png">
+            <img src="home-made.png" width="1520" height="1160" alt="The Memvine console, a memory's page. The memory is a deploy rule, shown with the sentence it came from.">
+          </picture>
+          <figcaption>Real screens from one run on 24 November 2026: two people, Claude Code with the Memvine plugin, and a sample repository.</figcaption>
+        </figure>
       </div>
     </section>
 
-    <section class="close">
-      <p class="statement">Memory grows on the trellis of your work. When the work moves, the vine notices.</p>
+    <section class="start" id="start" aria-labelledby="start-title">
+      <div class="intro">
+        <h2 id="start-title">Give your agent a memory.</h2>
+        <p>Memvine is open source under the MIT license. It runs on your own machine, or on one server for a team.</p>
+      </div>
+      <ul>
+        <li>
+          <h3>On your machine</h3>
+          <div class="command">
+            <code><span class="prompt" aria-hidden="true">$</span> npx memvine</code>
+            <button type="button" data-copy="npx memvine" data-copied="Copied">Copy</button>
+          </div>
+        </li>
+        <li>
+          <h3>For a team</h3>
+          <a href="https://github.com/memvine/memvine/blob/main/deploy/README.md">Read the self-hosting guide</a>
+        </li>
+        <li>
+          <h3>The code</h3>
+          <a href="https://github.com/memvine/memvine">memvine/memvine on GitHub</a>
+        </li>
+      </ul>
     </section>
   </main>
 
@@ -215,6 +235,44 @@ Run nothing else. Tell me what each command printed, never the key, and tell me 
     </nav>
   </footer>
 
-  <script src="vine.js?v=6" defer></script>
+  <script src="memory-flow.js?v=3" defer></script>
+  <script>
+    for (const button of document.querySelectorAll("[data-copy]")) {
+      button.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(button.dataset.copy); } catch { return; }
+        const was = button.textContent;
+        button.textContent = button.dataset.copied;
+        setTimeout(() => { button.textContent = was; }, 1600);
+      });
+    }
+    const picks = [...document.querySelectorAll(".picks [role=tab]")];
+    for (const pick of picks) {
+      pick.addEventListener("click", () => {
+        for (const other of picks) {
+          other.setAttribute("aria-selected", String(other === pick));
+          document.getElementById(other.getAttribute("aria-controls")).hidden = other !== pick;
+        }
+      });
+    }
+    const tabs = [...document.querySelectorAll(".tabs [role=tab]")];
+    const shot = document.querySelector("#shot");
+    const show = (tab) => {
+      for (const t of tabs) t.setAttribute("aria-selected", String(t === tab));
+      shot.querySelector("source").srcset = tab.dataset.shot + "-phone.png";
+      const img = shot.querySelector("img");
+      img.src = tab.dataset.shot + ".png";
+      img.alt = tab.dataset.alt;
+    };
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("click", () => show(tab));
+      tab.addEventListener("keydown", (e) => {
+        const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        const next = tabs[(i + step + tabs.length) % tabs.length];
+        next.focus(); show(next);
+      });
+    });
+  </script>
 </body>
 </html>

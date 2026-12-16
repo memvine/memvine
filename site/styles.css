@@ -1,4 +1,5 @@
-/* Memvine homepage. One palette, one typeface, one moving thing (the vine, drawn in vine.js). */
+/* The pages other than the homepage (which has new.css). theme.css, loaded after this, sets the
+   colours and typeface; the homepage and vine rules below are from the earlier homepage. */
 
 :root {
   --night: #0b1310;

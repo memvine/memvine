@@ -1,0 +1,37 @@
+/* The current look, laid over styles.css for the pages still built on it: black, one blue accent,
+   IBM Plex. Loaded after styles.css; the homepage has its own sheet (new.css) with the same values. */
+:root {
+  --night: #0a0a0b;
+  --moss: #131316;
+  --surface: #131316;
+  --linen: #f4f4f5;
+  --ash: #a1a1aa;
+  --sprout: #8fb8ff;
+  --stem: #8fb8ff;
+  --hair: rgba(255, 255, 255, 0.1);
+  --hair-strong: rgba(255, 255, 255, 0.2);
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+html, body { background: var(--night); }
+body { font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+::selection { background: var(--linen); color: var(--night); }
+.button.primary { background: var(--linen); border-color: var(--linen); color: var(--night); }
+.button.primary:hover { background: #ffffff; border-color: #ffffff; color: var(--night); }
+
+/* How it works: the steps go down a plain line with a dot each, filled for the one in view. */
+.step:not(:last-child) > button::after { width: 1px; left: 6.5px; background: var(--hair-strong); }
+.step > button::before,
+.step:first-child > button::before {
+  left: 1px;
+  top: 10px;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--hair-strong);
+  border-radius: 50%;
+  background: var(--night);
+  opacity: 1;
+  transform: none;
+  transition: background 200ms ease, border-color 200ms ease;
+}
+.step.current > button::before,
+.step.current:first-child > button::before { background: var(--sprout); border-color: var(--sprout); transform: none; }
