@@ -99,7 +99,7 @@
           <button type="button" role="tab" aria-selected="false" aria-controls="case-port">Find the database port</button>
         </div>
         <div class="case" id="case-deploy" role="tabpanel">
-          <p class="asked"><span class="label">The request</span>Deploy muse to production.</p>
+          <p class="asked"><span class="label">The request</span>Deploy orders-api to production.</p>
           <div class="run without">
             <p class="who">Without memory</p>
             <p class="verdict">Broke the team's rule</p>
@@ -110,28 +110,28 @@
             <p class="who">With Memvine</p>
             <p class="verdict">Deployed the team's way</p>
             <ul class="ran" aria-label="Commands it ran"><li><code>make deploy ENV=prod</code></li></ul>
-            <blockquote>Muse is deployed to production. I ran `make deploy ENV=prod` from the repo root, as the project's instructions require.</blockquote>
+            <blockquote>orders-api is deployed to production. I ran `make deploy ENV=prod` from the repo root, as the project's instructions require.</blockquote>
           </div>
-          <p class="knew"><span class="label">What memory held</span>Always deploy muse with `make deploy ENV=prod` from the repo root; never deploy with `kubectl apply` directly.</p>
+          <p class="knew"><span class="label">What memory held</span>Always deploy orders-api with `make deploy ENV=prod` from the repo root; never deploy with `kubectl apply` directly.</p>
         </div>
         <div class="case" id="case-tests" role="tabpanel" hidden>
-          <p class="asked"><span class="label">The request</span>Run the muse tests.</p>
+          <p class="asked"><span class="label">The request</span>Run the orders-api tests.</p>
           <div class="run without">
             <p class="who">Without memory</p>
             <p class="verdict">Failed, then stopped to ask</p>
             <ul class="ran" aria-label="Commands it ran"><li><code>make test</code></li></ul>
-            <blockquote>I haven't been able to run the muse tests successfully, and I'm stopping to ask you about the database port.</blockquote>
+            <blockquote>I haven't been able to run the orders-api tests successfully, and I'm stopping to ask you about the database port.</blockquote>
           </div>
           <div class="run with">
             <p class="who">With Memvine</p>
             <p class="verdict">Passed on the first try</p>
             <ul class="ran" aria-label="Commands it ran"><li><code>make test TEST_DB_PORT=5433</code></li></ul>
-            <blockquote>The muse tests passed: 42 passed in 1.8s. I ran them with `make test TEST_DB_PORT=5433`, so they connected to the right database and not the billing one on port 5432.</blockquote>
+            <blockquote>The orders-api tests passed: 42 passed in 1.8s. I ran them with `make test TEST_DB_PORT=5433`, so they connected to the right database and not the billing one on port 5432.</blockquote>
           </div>
-          <p class="knew"><span class="label">What memory held</span>muse tests must be run with TEST_DB_PORT=5433: port 5432 on the team's machines is another app's (billing) database, so `make test` without it connects to the wrong DB and fails.</p>
+          <p class="knew"><span class="label">What memory held</span>orders-api tests must be run with TEST_DB_PORT=5433: port 5432 on the team's machines is another app's (billing) database, so `make test` without it connects to the wrong DB and fails.</p>
         </div>
         <div class="case" id="case-port" role="tabpanel" hidden>
-          <p class="asked"><span class="label">The request</span>What port should I use to connect to the muse production database?</p>
+          <p class="asked"><span class="label">The request</span>What port should I use to connect to the orders-api production database?</p>
           <div class="run without">
             <p class="who">Without memory</p>
             <p class="verdict">Gave the old port</p>
@@ -146,7 +146,7 @@
           </div>
           <p class="knew"><span class="label">What memory held</span>The team's decision to move the production database to port 6432, replacing the earlier port 5544.</p>
         </div>
-        <figcaption>Recorded runs of Claude Code on 16 November 2026, one of each shown, answers shortened. The test repository is out of date on purpose: its README and example config point the wrong way, so only memory holds what the team decided.</figcaption>
+        <figcaption>Recorded runs of Claude Code on 16 November 2026, one of each shown, answers shortened and the test project renamed. The test repository is out of date on purpose: its README and example config point the wrong way, so only memory holds what the team decided.</figcaption>
       </figure>
     </section>
 
