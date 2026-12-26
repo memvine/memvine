@@ -8,9 +8,21 @@ screenshots `how-kept.png` and `how-rechecked.png`, made by `benchmark/how-it-wo
 the repository's README and docs show, and the site does not serve it); and `terms.html` and
 `privacy.html` (served at `/terms` and `/privacy`; drafts until a lawyer has reviewed them). For search engines and link
 previews: `robots.txt`, `sitemap.xml` (add each new page to it, and to the Dockerfile's `COPY`),
-`og.png` (1200×630; its source is `og.html`, which is not served and says how to render it), and a canonical link on every page that names its `www.memvine.dev` address. Open `index.html` in a browser, or
+`og-v2.png` (1200×630, rendered from `og.svg`), and a canonical link on every page that names its `www.memvine.dev` address. Open `index.html` in a browser, or
 `python3 -m http.server 8787` here and visit `http://127.0.0.1:8787/`.
 
 The Dockerfile serves the files with nginx on the `PORT` its host sets (8080 by default).
 
 Links on the page point at `app.memvine.dev` (the console) and the GitHub repository.
+
+## Updating the link preview
+
+Install IBM Plex Sans Medium and SemiBold locally and render the SVG at 1200×630.
+With the console dependencies installed, run this from the repository root.
+
+```sh
+node -e "require('./console/node_modules/sharp')('site/og.svg').png().toFile('site/og-v2.png')"
+```
+
+When changing the design, bump the image filename in both HTML pages and the Dockerfile.
+Keep the original /og.png alias for crawlers that still have old HTML.
