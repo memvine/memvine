@@ -164,8 +164,10 @@ export interface MemoryItem {
   why?: string | null;
   /** The thread of work this came from, if any. */
   threadId?: string | null;
-  /** "new" until a person keeps it (Keep / Still true); synthesis writes "new", a person's own memory starts "kept". */
+  /** "new" until a person keeps it (Keep / Still true); synthesis and an agent's own save write "new", a person's own memory starts "kept". */
   review?: "new" | "kept";
+  /** Who made it: synthesis (from a session), a person, an agent saving on its own, or the sample. */
+  origin?: "synthesis" | "person" | "agent" | "sample" | null;
   /** Background consolidation flagged it for a person, with the reason and the other memory it concerns. */
   flag?: MemoryFlag | null;
   flagReason?: string | null;
@@ -348,7 +350,11 @@ export interface OrgInfo {
   user: { id: string; email: string; name: string } | null;
   role: Role;
   orgs: { slug: string; name: string; role: Role }[];
+  /** Whether the server has a model, and how to give it one. Absent on a server that does not say. */
+  model?: ModelState;
 }
+
+export interface ModelState { ready: boolean; step: string | null }
 
 export interface Invite {
   id: string;
@@ -446,10 +452,10 @@ export interface AskResult {
   answer: string | null;
   answered: boolean;
   /** Why there is no answer: "nothing_relevant" (recall abstained, the model was not asked),
-   *  "model_unavailable" (the model failed, took too long or is not configured), or, from the console
+   *  "no_model" (the server was given none), "model_unavailable" (it failed or took too long), or, from the console
    *  itself, "ask_unsupported" (the server predates POST /v1/ask; only its recall is shown) or "sandbox"
    *  (the public sandbox has no model). Null when answered. */
-  reason: "nothing_relevant" | "model_unavailable" | "ask_unsupported" | "sandbox" | null;
+  reason: "nothing_relevant" | "no_model" | "model_unavailable" | "ask_unsupported" | "sandbox" | null;
   /** The recall the answer was written from. */
   recall: RecallResult;
 }
@@ -687,6 +693,8 @@ export interface MemvineApi {
   getGraph(project: string, query?: GraphQuery): Promise<MemoryGraph>;
   /** "Wrong": store what is true instead (POST /v1/memories) so it supersedes the old fact. Returns the new fact. */
   correctMemory(project: string, id: string, statement: string): Promise<MemoryItem>;
+  /** Store one memory a person wrote (POST /v1/memories). It needs no model. */
+  writeMemory(project: string, statement: string): Promise<MemoryItem>;
   confirmMemory(project: string, id: string): Promise<void>;
   /** Dismiss what consolidation flagged (PATCH {flag: null}); the memory stays as it is. */
   dismissFlag(project: string, id: string): Promise<void>;

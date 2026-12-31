@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import * as api from "@/lib/api";
 import { SANDBOX_READ_ONLY } from "@/lib/sandbox";
-import { BUILTIN_CATEGORIES, INSTANT_MAX_CHARS, MAX_MEMORY_INSTRUCTIONS, MAX_PROJECT_CATEGORIES } from "@/lib/types";
+import { BUILTIN_CATEGORIES, INSTANT_MAX_CHARS, MAX_MEMORY_INSTRUCTIONS, MAX_PROJECT_CATEGORIES, type MemoryItem } from "@/lib/types";
 
 export interface SignInState {
   error?: string;
@@ -621,6 +621,26 @@ export async function addToMemory(_prev: AddState, formData: FormData): Promise<
     return { content, result: await api.addNow(project.slug, content) };
   } catch (e) {
     return { content, error: e instanceof Error ? e.message.replace(/^\d+ [a-z-]+: /, "") : "Could not add it to memory." };
+  }
+}
+
+export interface WriteState {
+  memory?: MemoryItem;
+  statement?: string;
+  error?: string;
+}
+
+/** One memory a person wrote themselves: the way to start on a server with no model. */
+export async function writeMemory(_prev: WriteState, formData: FormData): Promise<WriteState> {
+  const statement = String(formData.get("statement") ?? "").trim();
+  if (statement.length < 10) return { statement, error: "Write one full sentence." };
+  if (statement.length > 2000) return { statement, error: "Keep it under 2,000 characters." };
+  const project = await api.currentProject();
+  if (!project.slug) return { statement, error: "Create a project first." };
+  try {
+    return { memory: await api.writeMemory(project.slug, statement) };
+  } catch (e) {
+    return { statement, error: e instanceof Error ? e.message.replace(/^\d+ [a-z-]+: /, "") : "Could not save it." };
   }
 }
 

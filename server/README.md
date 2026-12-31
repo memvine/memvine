@@ -29,7 +29,7 @@ Configuration is `MEMVINE_*` environment variables or `server/.env`; see
 
 | Variable | Values | Default |
 | --- | --- | --- |
-| `MEMVINE_LLM_BACKEND` | `anthropic` (needs `ANTHROPIC_API_KEY`), `openai` (any server that speaks the OpenAI chat completions API; next row), `claude-cli` (local `claude -p` on a Claude subscription; development only), `fake` | `anthropic` |
+| `MEMVINE_LLM_BACKEND` | `anthropic` (needs `ANTHROPIC_API_KEY`), `openai` (any server that speaks the OpenAI chat completions API; next row), `claude-cli` (local `claude -p` on a Claude subscription; development only), `codex-cli` (experimental local test with a signed-in Codex CLI), `fake` | `anthropic` |
 | `MEMVINE_LLM_BASE_URL`, `MEMVINE_LLM_API_KEY`, `MEMVINE_LLM_MODEL`, `MEMVINE_LLM_MODEL_FAST` | The `openai` backend: the server's address, its key (`OPENAI_API_KEY` is read when this is empty; a local server needs none), the model, and a cheaper model for the many small judgements (the main model when unset). `MEMVINE_LLM_MODEL` must be set. Other models are not measured: see "Other models" in `deploy/README.md` | `https://api.openai.com/v1`, none, none, none |
 | `MEMVINE_EMBEDDINGS_BACKEND` | `fastembed` (local BGE-small, downloaded once), `fake` | `fastembed` |
 | `MEMVINE_RECALL_RERANK_MODEL` | Conversation mode: the local model that orders candidate details against the question (about 150 MB, downloaded once); empty turns it off | `jinaai/jina-reranker-v1-turbo-en` |
@@ -41,6 +41,17 @@ Configuration is `MEMVINE_*` environment variables or `server/.env`; see
 On the public internet also read `docs/security.md`: rate limits (`MEMVINE_RATE_LIMIT_*`), the body
 cap (`MEMVINE_MAX_BODY_BYTES`, `MEMVINE_MAX_BULK_BODY_BYTES`), and which proxies' `X-Forwarded-For`
 is believed (`MEMVINE_TRUSTED_PROXIES`, default `private`).
+
+## Local Codex test
+
+Set `MEMVINE_LLM_BACKEND=codex-cli` on an isolated development server. Check `codex login status` first.
+The CLI uses your ChatGPT account and quota. Memvine sends the prompt and input to OpenAI.
+Use sample data. This setting changes the model for all projects on that server, including queued jobs.
+Leave it unset on shared deployments.
+
+Both model roles use the CLI default unless you set `MEMVINE_CODEX_CLI_MODEL`.
+Concurrency defaults to one (`MEMVINE_CODEX_CLI_CONCURRENCY`). Each request starts a fresh
+read-only CLI process and may exceed the normal recall timeout. Output token limits are advisory.
 
 ## Use it
 
@@ -60,7 +71,7 @@ curl -s localhost:8400/v1/recall -H "Authorization: Bearer $KEY" -H 'content-typ
 | --- | --- |
 | `POST /v1/ingest` | Batch of episodes (`id`, `content`, `timestamp`, optional `identity`, `label`, `metadata`, `audience`, `code`). Same id + same content: no-op and free. Same id + new content: replaces it and everything derived from it. With `instant: true` (one episode, at most 4,000 characters, else 400): learned from within the request and returned as `instant.memories`, each with its edges; billed the same. |
 | `POST /v1/recall` | `query`, optional `budget` (tokens), `identity`, `as_of`, `exclude`, `include_history`, `session_id`, `branch`. Returns `briefing` plus `standing`, `pages`, `threads`, `items`, `passages`, `pending`, `tokens`, `abstained`, `abstain_reason`, `min_relevance`, `top_relevance` (see Recall below). |
-| `POST /v1/ask` | The same body as `POST /v1/recall`. Runs that recall, then the main model writes an answer to `query` from the returned briefing and nothing else. Returns `answer`, `answered`, `reason` (`nothing_relevant` when recall abstained: the model is not called; `model_unavailable` when the model failed, took longer than `MEMVINE_ASK_TIMEOUT` (30 s) or is not configured: still HTTP 200) and `recall`, the full recall response. Recorded and charged as one recall. |
+| `POST /v1/ask` | The same body as `POST /v1/recall`. Runs that recall, then the main model writes an answer to `query` from the returned briefing and nothing else. Returns `answer`, `answered`, `reason` (`nothing_relevant` when recall abstained: the model is not called; `no_model` when the server was given no model; `model_unavailable` when the model failed or took longer than `MEMVINE_ASK_TIMEOUT` (30 s): all HTTP 200) and `recall`, the full recall response. Recorded and charged as one recall. |
 | `POST /v1/memories` | Store one fact directly (`statement`, `kind`, `subjects`, `assertion`, `audience`, `standing`, `category`, `why`); reconciled like extracted facts. With `supersedes: <memory id>` the caller says which fact this replaces (a person's correction): no judge is asked, it supersedes that memory (`relation: "update"`, `related: <old id>`) and inherits its kind, subjects, category, thread, scope and audience unless given. The old memory must be the project's, active or stale (else 404 `not-found` / 400 `memory-not-current`), and in the same audience (400 `audience-mismatch`). With `said_by`, `said_at` and `quote` it is a memory shared from a person's own project: its source is the quoted line under that person's name and date (episode id `shared:...`). |
 | `GET /v1/memories`, `GET /v1/memories/{id}` | Browse items with evidence; filters `status`, `kind`, `category`, `scope`, `q`, `unused`, `review`. `status=expired`: items past the end they stated (`valid_to`; `expired: true`), which `status=active` leaves out. `unused=true`: items older than `MEMVINE_MEMORY_UNUSED_DAYS` (60) that no recall served in that time (`last_recalled_at`, `recall_count`), for review; nothing is hidden or deleted for it. Each item has `review` (`new` until a person keeps it; a person's own memories start `kept`) and `origin` (`synthesis`, `person`, `sample`); `review=new` lists current memories awaiting review, and projects carry `review_count`. |
 | `GET /v1/memories/{id}/related` | The memory and every edge, both directions, as `{kind, direction}` plus `item`, `file` or `thread`. |
@@ -79,7 +90,7 @@ curl -s localhost:8400/v1/recall -H "Authorization: Bearer $KEY" -H 'content-typ
 | `GET /v1/requests`, `GET /v1/usage` | Request log (a recall's `detail` says what it served or why it abstained); billable calls and credits per day. |
 | `PUT/GET/DELETE /v1/audiences/{slug}`, `PUT/GET/DELETE /v1/identities/{id}` | Who may read which memory (see Access). |
 | `GET/POST /v1/projects`, `PATCH/DELETE /v1/projects/{slug}`, `GET/POST /v1/projects/{slug}/keys`, `DELETE .../keys/{id}` | Projects (name, tags, `monthly_credit_cap`, `retention_days`, `description`, `recall_min_relevance`, `recall_half_life_days`, `memory_mode`: `coding` or `conversation`, see `docs/memory-reference.md`) and project keys, under a management key. Delete needs `?confirm=<slug>`. On create, `personal: true` makes a project only its creator opens (any member may; a key may not), and `team_space: true` makes one that refuses conversation and holds shared memories, with `share_policy`: `ask` or `auto` (changeable; `team_space` cannot be turned on for a project that already holds sessions or sources: 409 `has-conversation`). |
-| `GET /v1/org`, `GET/POST /v1/org/keys`, `DELETE /v1/org/keys/{id}` | Who is calling (person, role, organizations), and the organization's keys (never the last one). |
+| `GET /v1/org`, `GET/POST /v1/org/keys`, `DELETE /v1/org/keys/{id}` | Who is calling (person, role, organizations) and whether the server has a `model`, and the organization's keys (never the last one). |
 | `POST /v1/auth/signup`, `/login`, `/logout`, `/switch`, `/accept`, `/password`; `GET /v1/auth/config`, `POST /v1/auth/invites/describe` | Accounts: email and password, sign-in sessions (`mv_us_`), invite links, organization switching. Sign-up follows `MEMVINE_SIGNUP` (`open`, `invite`, `closed`). |
 | `GET /v1/org/members`, `PATCH/DELETE /v1/org/members/{user}`, `GET/POST /v1/org/invites`, `DELETE /v1/org/invites/{id}` | People and roles (owner, admin, member), invite links. |
 | `POST /v1/org/members/{user}/reset`; `POST /v1/auth/reset/describe`, `POST /v1/auth/reset` | Password reset links: an owner or admin makes a one-time link (`mv_rs_`, 24 hours) for a member who forgot their password; the reset page uses it to set a new one, which ends the person's sign-ins. For anyone, including a lone owner: `memvine-server reset-link <email> --console <console URL>`. |
@@ -271,7 +282,16 @@ other sessions of the project as pending (`session_id` on recall leaves out the 
 
 The same memory over MCP (streamable HTTP, stateless) at `/mcp`, authenticated with a project
 key in the Authorization header. Tools: `memory_recall`, `memory_remember` (optional `supersedes`:
-the id of the memory a correction replaces), `memory_forget`, `memory_session_brief`. For Claude Code:
+the id of the memory a correction replaces), `memory_forget`, `memory_session_brief`.
+
+What an agent saves with `memory_remember` is judged first, by the rules sessions are judged by
+(`agent_saves.py`): a log of its work is refused and the agent is told why, and of a log with a
+rule inside only the rule is stored. It is marked `origin: agent` and waits for review. When the
+model cannot be asked within `MEMVINE_AGENT_SAVE_TIMEOUT` (45 seconds), or the server has no model
+key, nothing is stored. A correction (`supersedes`) is not judged, and neither is a project in
+conversation mode. `POST /v1/memories` stores what it is given: it is for what a person writes.
+
+For Claude Code:
 
 ```sh
 claude mcp add --transport http memvine http://127.0.0.1:8400/mcp --header "Authorization: Bearer mv_sk_..."

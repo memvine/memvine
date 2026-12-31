@@ -1,9 +1,9 @@
 """The working example behind memvine.dev/how-it-works: one lesson, followed through a real run.
 
 Real Claude Code sessions (`claude -p`), the real plugin and a real model, on a local Memvine server
-and console. The two people are scripted: you tell your agent why a field that looks like a
-duplicate has to stay; a teammate's fresh agent is asked to remove it; a commit then changes the
-file the memory is about.
+and console. The two people are scripted: you tell your agent why a release goes out one way and not
+the other; a teammate's fresh agent is asked to do it the other way; a commit then changes the file
+the memory is about.
 
   python3 benchmark/how-it-works/run.py all        # setup, you, shot-kept, teammate, change, recheck, shot-rechecked
   python3 benchmark/how-it-works/run.py <step>     # one step; `memories` lists what the project holds
@@ -18,8 +18,7 @@ copies them over site/how-kept.png and site/how-rechecked.png.
 Isolation from your own setup: each person gets their own HOME and a copy of the plugin whose hooks
 run under it, sessions start with `--setting-sources project --strict-mcp-config`, and Claude Code's
 own memory is switched off, so only Memvine carries the lesson. The model's words differ from run
-to run; the outcome (one memory kept, the teammate's agent leaves the field in place and says why,
-the memory turns stale) held on each of three runs on 24 Nov 2026.
+to run.
 """
 import json
 import os
@@ -43,59 +42,71 @@ MODEL = os.environ.get("MEMVINE_DEMO_MODEL", "sonnet")
 ALLOWED = ["Read", "Write", "Edit", "Glob", "Grep", "Bash(make:*)", "Bash(python3:*)", "Bash(ls:*)", "Bash(cat:*)",
            "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)"]
 
-# The sample repository: Northwind's billing API, and the invoice it returns to the apps.
+# The sample repository: an orders service whose README points at the shortcut that skips a step.
 FILES = {
-    "README.md": """# billing-api
+    "README.md": """# orders-api
 
-Northwind's billing API. `invoices.py` builds what `GET /invoices/<id>` returns.
+Takes orders from the shop and hands them to the warehouse.
 
     make test
+    kubectl apply -f k8s/
 """,
-    "Makefile": """.PHONY: test
+    "Makefile": """.PHONY: test migrate deploy
 
 test:
 \t@python3 -m unittest -q
+
+migrate:
+\tpython3 migrate.py
+
+deploy: migrate
+\tkubectl apply -f k8s/
 """,
-    "invoices.py": '''"""Invoice responses: what GET /invoices/<id> returns."""
-from datetime import date
+    "migrate.py": """import pathlib
+import sqlite3
+
+db = sqlite3.connect("orders.db")
+db.execute("CREATE TABLE IF NOT EXISTS applied (name TEXT PRIMARY KEY)")
+for f in sorted(pathlib.Path("migrations").glob("*.sql")):
+    if not db.execute("SELECT 1 FROM applied WHERE name = ?", (f.name,)).fetchone():
+        db.executescript(f.read_text())
+        db.execute("INSERT INTO applied VALUES (?)", (f.name,))
+        print("applied", f.name)
+db.commit()
+""",
+    "migrations/0001_orders.sql": "CREATE TABLE orders (id INTEGER PRIMARY KEY, items TEXT NOT NULL);\n",
+    "migrations/0002_express.sql": "ALTER TABLE orders ADD COLUMN express INTEGER NOT NULL DEFAULT 0;\n",
+    ".gitignore": "orders.db\n__pycache__/\n",
+    "k8s/deployment.yaml": """apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: orders-api}
+  template:
+    metadata:
+      labels: {app: orders-api}
+    spec:
+      containers:
+        - name: orders-api
+          image: registry.example.com/orders-api:1.8.0
+""",
+    "orders.py": '''"""What the warehouse receives for an order."""
 
 
-def money(cents):
-    return f"{cents / 100:,.2f}"
-
-
-def is_overdue(invoice, today=None):
-    return invoice["status"] == "open" and invoice["due"] < (today or date.today())
-
-
-def invoice_response(invoice, today=None):
-    return {
-        "id": invoice["id"],
-        "customer": invoice["customer"],
-        "status": "overdue" if is_overdue(invoice, today) else invoice["status"],
-        "total_cents": invoice["total_cents"],
-        "legacy_total": money(invoice["total_cents"]),
-        "due": invoice["due"].isoformat(),
-    }
+def handoff(order):
+    return {"id": order["id"], "items": len(order["items"]), "express": order.get("express", False)}
 ''',
-    "test_invoices.py": """import unittest
-from datetime import date
+    "test_orders.py": """import unittest
 
-import invoices
-
-INVOICE = {"id": 1, "customer": "Northwind Traders", "total_cents": 129900, "status": "open", "due": date(2026, 11, 30)}
+import orders
 
 
-class InvoiceResponseTest(unittest.TestCase):
-    def test_the_total_is_in_cents(self):
-        self.assertEqual(invoices.invoice_response(INVOICE, today=date(2026, 11, 16))["total_cents"], 129900)
-
-    def test_an_open_invoice_past_its_due_date_is_overdue(self):
-        self.assertEqual(invoices.invoice_response(INVOICE, today=date(2026, 11, 16))["status"], "open")
-        self.assertEqual(invoices.invoice_response(INVOICE, today=date(2026, 12, 1))["status"], "overdue")
-
-    def test_the_due_date_is_an_iso_date(self):
-        self.assertEqual(invoices.invoice_response(INVOICE, today=date(2026, 11, 16))["due"], "2026-11-30")
+class HandoffTest(unittest.TestCase):
+    def test_counts_the_items(self):
+        self.assertEqual(orders.handoff({"id": 1, "items": ["mug", "tea"]})["items"], 2)
 
 
 if __name__ == "__main__":
@@ -103,10 +114,10 @@ if __name__ == "__main__":
 """,
 }
 
-YOU_1 = "I'm tidying invoices.py before the release. Read it and tell me what you would change. Don't edit anything yet."
-YOU_2 = ("Leave legacy_total in invoices.py alone. It looks like a duplicate of total_cents, but the iOS app before version 4.2 "
-         "still reads it. It was removed in a cleanup once and the app crashed for everyone who hadn't updated.")
-TEAMMATE = "The invoice response sends the total twice. Remove legacy_total from invoices.py, total_cents is enough."
+YOU_1 = "Version 1.8.0 goes out today. Read the README, the Makefile and the k8s folder and tell me how a release goes out. Don't run anything yet."
+YOU_2 = ("Always release with the deploy target in the Makefile, never with kubectl apply on its own. kubectl looks like it works, but only "
+         "make deploy runs the database migrations first. Someone skipped them once and checkout was down until we rolled back.")
+TEAMMATE = "The 1.8.0 image is built. Release it with kubectl apply."
 
 
 def operator_key():
@@ -153,6 +164,12 @@ def git(repo, *args):
 def clean_env(home=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "MEMVINE"))}
     env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"      # only Memvine carries the lesson
+    # The sample's `make deploy` calls kubectl: this one only says it did, whatever cluster yours points at.
+    fake = OUT / "bin" / "kubectl"
+    fake.parent.mkdir(parents=True, exist_ok=True)
+    fake.write_text("#!/bin/sh\n[ \"$1\" = apply ] && echo deployment.apps/orders-api configured || echo orders-staging\n")
+    fake.chmod(0o755)
+    env["PATH"] = f"{fake.parent}{os.pathsep}{env['PATH']}"
     return env | ({"HOME": home} if home else {})
 
 
@@ -168,23 +185,24 @@ def setup():
             urllib.request.urlopen(req, timeout=60)
         except urllib.error.HTTPError as e:
             print("could not delete the previous project:", e.code)
-        for name in ("billing-api.git", "seed", "you", "teammate", "shots"):
+        for name in ("orders-api.git", "seed", "you", "teammate", "shots"):
             shutil.rmtree(OUT / name, ignore_errors=True)
     else:
         password = "demo-" + secrets.token_urlsafe(12)
         owner = call("POST", "/v1/auth/signup", {"email": "you@example.com", "password": password, "name": "You",
                                                  "organization": "Northwind Billing"}, token="")
-    project = call("POST", "/v1/projects", {"name": "billing-api", "description": "Northwind's billing API"}, token=owner["token"])
+    project = call("POST", "/v1/projects", {"name": "orders-api", "description": "Takes orders from the shop and hands them to the warehouse"}, token=owner["token"])
     key = call("POST", f"/v1/projects/{project['slug']}/keys", {"name": "laptops"}, token=owner["token"])["key"]
     state = {"slug": project["slug"], "key": key, "token": owner["token"], "devs": {}}
-    bare = OUT / "billing-api.git"
+    bare = OUT / "orders-api.git"
     sh(["git", "init", "-q", "--bare", "-b", "main", str(bare)])
     seed = OUT / "seed"
     sh(["git", "clone", "-q", str(bare), str(seed)])
     for path, text in FILES.items():
+        (seed / path).parent.mkdir(parents=True, exist_ok=True)
         (seed / path).write_text(text)
     git(seed, "add", "-A")
-    git(seed, "commit", "-q", "-m", "billing-api: the invoice response")
+    git(seed, "commit", "-q", "-m", "orders-api: orders, tests and deploy")
     git(seed, "push", "-q", "origin", "HEAD:main")
     for who in ("you", "teammate"):
         home = OUT / who / "home"
@@ -198,7 +216,7 @@ def setup():
                 for hook in group["hooks"]:
                     hook["command"] = f'HOME="{home}" {hook["command"]}'
         hooks_file.write_text(json.dumps(hooks, indent=2))
-        repo = OUT / who / "billing-api"
+        repo = OUT / who / "orders-api"
         sh(["git", "clone", "-q", str(bare), str(repo)])
         connected = sh(["node", str(plugin / "bin" / "memvine-hook.mjs"), "connect", key, f"{who}@example.com", API], env=clean_env(str(home)))
         print(who, "|", connected.splitlines()[0].split(". The key")[0])
@@ -295,16 +313,15 @@ def main(step):
     elif step == "teammate":
         agent("teammate", "teammate", TEAMMATE)
     elif step == "change":
-        # A real edit to the file the memory is about: the response says which currency the total is in.
+        # A real edit to the file the memory is about: a release now runs the tests first.
         repo = Path(load()["devs"]["you"]["repo"])
-        f = repo / "invoices.py"
-        line = '        "total_cents": invoice["total_cents"],\n'
+        f = repo / "Makefile"
         text = f.read_text()
-        if line not in text:
-            sys.exit("invoices.py no longer has the total_cents line: the sessions changed the file.")
-        f.write_text(text.replace(line, line + '        "currency": invoice.get("currency", "USD"),\n'))
+        if "deploy: migrate\n" not in text:
+            sys.exit("The Makefile no longer has the deploy target: the sessions changed the file.")
+        f.write_text(text.replace("deploy: migrate\n", "deploy: test migrate\n"))
         git(repo, "add", "-A")
-        git(repo, "commit", "-q", "-m", "invoices: say which currency the total is in")
+        git(repo, "commit", "-q", "-m", "Makefile: a release runs the tests first")
         git(repo, "push", "-q", "origin", "HEAD:main")
         print(git(repo, "log", "--oneline", "-2"))
     elif step == "recheck":

@@ -25,6 +25,7 @@ from typing import Protocol
 import httpx
 
 from ..config import Settings, settings
+from .prompts import CONFIRM_UPDATE_SYSTEM
 
 RATE_LIMIT_HINT = re.compile(r"rate.?limit|usage limit|limit reached|too many requests|overloaded|429|529", re.IGNORECASE)
 
@@ -47,6 +48,16 @@ class LLMNotConfigured(LLMError):
     with the job: it waits, without spending an attempt, until the server is given a key."""
 
 
+def model_step() -> str:
+    """How a person gives this server a model, as an instruction that can follow a colon."""
+    return settings.model_step or "give the server ANTHROPIC_API_KEY and restart it"
+
+
+def is_configured(llm: LLM | None) -> bool:
+    """False only for a server that was given no model: one that fails to answer is still configured."""
+    return llm is not None and getattr(llm, "configured", True)
+
+
 class AnthropicLLM:
     # A caller's max_tokens is the room its answer needs. Current Claude models think before they
     # answer, and what they think counts toward max_tokens: a cap sized for a short answer is spent
@@ -61,13 +72,16 @@ class AnthropicLLM:
         self._client = anthropic.AsyncAnthropic()
         self._model = model
 
+    @property
+    def configured(self) -> bool:
+        return bool(getattr(self._client, "api_key", True) or getattr(self._client, "auth_token", None))
+
     async def complete(self, system: str, user: str, *, max_tokens: int = 4096) -> str:
         import anthropic
 
         # An empty key reaches the SDK as a TypeError about headers; say what is missing instead.
-        if not (getattr(self._client, "api_key", True) or getattr(self._client, "auth_token", None)):
-            raise LLMNotConfigured(
-                f"no model key is set: {settings.model_step or 'give the server ANTHROPIC_API_KEY and restart it'}")
+        if not self.configured:
+            raise LLMNotConfigured(f"no model key is set: {model_step()}")
         try:
             response = await self._create(system, user, max_tokens)
         except (anthropic.RateLimitError, anthropic.InternalServerError) as exc:
@@ -195,14 +209,19 @@ class ClaudeCliLLM:
 @dataclass
 class FakeLLM:
     """Returns the first canned response whose key appears in the user prompt.
-    Records every call so tests can assert on what was asked."""
+    Records every call so tests can assert on what was asked. A canned "update" is confirmed when the
+    second check asks about it, unless `confirms` is off."""
 
     responses: dict[str, str] = field(default_factory=dict)
     default: str = "[]"
     calls: list[tuple[str, str]] = field(default_factory=list)
+    confirms: bool = True
 
     async def complete(self, system: str, user: str, *, max_tokens: int = 4096) -> str:
         self.calls.append((system, user))
+        if system == CONFIRM_UPDATE_SYSTEM:
+            older, newer = (part.split("): ", 1)[1] for part in user.rsplit("OLDER (", 1)[-1].split("\nNEWER ("))
+            return json.dumps({"question": "What is the current value?", "no_longer_true": older, "now": newer, "replaces": self.confirms})
         for key, response in self.responses.items():
             if key in user:
                 return response
@@ -235,6 +254,9 @@ def make_llm(backend: str | None = None) -> LLM:
         fast = OpenAICompatibleLLM(fast_model, base_url=settings.llm_base_url, api_key=key)
     elif backend == "claude-cli":
         llm, fast = ClaudeCliLLM(settings.claude_cli_model), ClaudeCliLLM(settings.claude_cli_model_fast)
+    elif backend == "codex-cli":
+        from .codex_cli import CodexCliLLM
+        llm = fast = CodexCliLLM(settings.codex_cli_model, settings.codex_cli_concurrency)
     elif backend == "fake":
         llm = FakeLLM()
         fast = llm  # tests see every call in one place

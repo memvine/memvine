@@ -30,9 +30,12 @@ without `npx`:
 | `npx memvine status` | what is running, and where |
 | `npx memvine stop` | stop Memvine; your memory stays |
 
+If port 3000, 8400 or 54329 is taken, Memvine uses the next free one and tells you
+(`npx memvine status` shows them). It takes about 800 MB of disk.
+
 The model: your Claude subscription (through the Claude Code you are signed in to), an Anthropic
-API key, an OpenAI API key or an OpenRouter API key. Model calls are the only thing that leaves
-your machine; embeddings run locally.
+API key, an OpenAI API key or an OpenRouter API key. The text of your sessions is sent to that model
+and nowhere else; search runs on your machine.
 
 A server for a team, with Docker: https://github.com/memvine/memvine/tree/main/deploy
 

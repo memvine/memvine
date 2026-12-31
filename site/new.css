@@ -240,6 +240,7 @@ h3 { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
 .start li:first-child { padding-top: 0; border-top: 0; }
 .start li a { display: inline-block; margin-top: 8px; color: var(--accent); text-underline-offset: 4px; }
 .start li a:hover { color: var(--ink); }
+.start li p { max-width: 38em; margin-top: 12px; font-size: 15.5px; color: var(--soft); }
 .command {
   display: flex;
   align-items: center;

@@ -7,7 +7,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { isSandbox, SANDBOX_READ_ONLY } from "./sandbox";
-import type { MemvineApi, Project } from "./types";
+import type { MemvineApi, ModelState, Project } from "./types";
 
 export const isLive = Boolean(process.env.MEMVINE_API_URL);
 export { isSandbox };
@@ -64,6 +64,13 @@ export async function isPerson(): Promise<boolean> {
   if (!isLive) return true;
   const live = await import("./api-live");
   return Boolean((await live.whoIs(await live.managementKey()))?.user);
+}
+
+/** Whether the server has a model to learn and answer with. A server that does not say is taken to have one. */
+export async function modelState(): Promise<ModelState> {
+  if (!isLive) return { ready: true, step: null };
+  const live = await import("./api-live");
+  return (await live.whoIs(await live.managementKey()))?.model ?? { ready: true, step: null };
 }
 
 /** Owners, admins, organization keys and the operator may change the organization; members may not. */
@@ -170,3 +177,4 @@ export const ask = forward("ask");
 export const loadSample = forward("loadSample");
 export const deleteSample = forward("deleteSample");
 export const addNow = forward("addNow");
+export const writeMemory = forward("writeMemory");

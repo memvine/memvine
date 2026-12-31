@@ -47,7 +47,7 @@ KINDS = (
     "stale",          # its anchored code changed (detail.reason)
     "revalidated",    # stale no more: code matches again, restated, or confirmed
     "category_changed",  # detail.before / detail.after
-    "refused",        # synthesis dropped a candidate matching this forgotten memory (detail.reason)
+    "refused",        # synthesis, or an agent's save, matched this forgotten memory (detail.reason)
     "deleted",        # its last source was deleted (memory_id NULL; detail.memory_id)
     "project_settings",  # memory rules changed (memory_id NULL): detail.field 'memory_instructions' with
                          # before_len / after_len (never the text), or 'category' with action and slug

@@ -34,7 +34,7 @@ def unused_clause(days: int) -> str:
 async def insert_item(conn, project_id: UUID, cand: Candidate, embedding: list[float], *, recorded_at: datetime,
                       episode_id: str, supersedes: UUID | None = None, audience: str = "project",
                       origin: str = "synthesis", review: str = "new") -> UUID:
-    """`origin`: who made it (synthesis, person, sample); `review`: 'new' until a person keeps it."""
+    """`origin`: who made it (synthesis, person, agent, sample); `review`: 'new' until a person keeps it."""
     row = await (
         await conn.execute(
             f"""

@@ -33,7 +33,26 @@ its own changelog in `legacy/cli/`.)
 - The server refuses a database that is not UTF8 and says why, instead of reporting changed
   migrations. `scripts/dev-setup.sh` creates its cluster as UTF-8 and works when run as root.
 
+- A newer memory replaces an older one only when both cannot be true. One verdict used to be enough,
+  and two true facts about the same project could retire each other ("one person maintains it"
+  replaced by "it is their thesis project"). A second check now has to name the question both
+  memories answer and quote each one's answer to it; without them both memories stay.
+- `npx memvine` checks its three ports before it makes anything. One that is taken is replaced by the
+  next free one, said on screen and kept for later runs (`ports.json`); a database made on another
+  port moves with it. It also notices a program that listens on every address, such as another Next.js app.
+- A server with no model says so before a person asks or adds, in place of "the model could not be
+  reached": the memories found come first, and a memory can be written by hand. The example
+  questions show only where the sample they are about is loaded.
+
 **Changed**
+- What an agent saves on its own (MCP `memory_remember`) passes the same rules as what Memvine
+  learns from sessions. A log of its work is refused and the agent is told why; a rule inside a log
+  is stored without the log. These memories are marked as saved by an agent (`origin: agent`), no
+  longer as a person's, and wait for review. What a person writes in the console is stored as before.
+- The rules name logs outright: what was done, reviewed or scored, in which version, and where its
+  files are is never memory, whatever kind of work it is.
+- The memory check starts its server in an empty folder. The Claude CLI reads the `CLAUDE.md` of the
+  folder it starts in, and this repository's own had been changing the results.
 - The memory check waits for the model's pick on every recall (on the Claude CLI it never arrived
   within the server's three seconds, so similarity had been deciding) and checks two more things:
   a question about the project that memory cannot answer abstains, and the briefing was picked by

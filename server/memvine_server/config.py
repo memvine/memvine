@@ -61,7 +61,10 @@ class Settings(BaseSettings):
     #                Gemini, Groq, a local Ollama): set llm_base_url, llm_api_key and llm_model
     #   claude-cli - `claude -p` on the local machine, billed to a Claude subscription; dev only
     #   fake       - deterministic canned answers, for tests
+    #   codex-cli - experimental local testing with a signed-in Codex CLI
     llm_backend: str = "anthropic"
+    codex_cli_model: str = ""  # empty uses the CLI default
+    codex_cli_concurrency: int = 1
     llm_model: str = "claude-sonnet-5-5"
     # High-volume, simple judgements (reconciliation, session state) run on a fast model;
     # thread pages and knowledge extraction keep llm_model. With the openai backend it is
@@ -160,6 +163,9 @@ class Settings(BaseSettings):
     # not an agent's prompt hook, so the bound is longer than the gate's; past it the recall comes back
     # without an answer.
     ask_timeout: float = 30.0
+    # MCP memory_remember (agent_saves.py): how long the main model may take to judge what an agent
+    # wants to save. Past it nothing is stored and the agent is told so.
+    agent_save_timeout: float = 45.0
     # A memory this many days old that no briefing served in this many days is listed for review
     # (GET /v1/memories?unused=true, the project's unused_count). Never hidden or deleted for it.
     memory_unused_days: int = 60

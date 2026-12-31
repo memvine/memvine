@@ -311,6 +311,8 @@ async def test_mcp_tools_recall_and_remember(client):
     assert "    supersedes: Launch date is 29 Oct 2026" in with_edges
 
     app.state.llm.responses["NEW"] = json.dumps({"relation": "different", "reason": "new fact"})
+    app.state.llm.responses["<agent_save>"] = json.dumps([{  # what an agent saves is judged first (agent_saves.py)
+        "statement": "Deploys happen on Tuesdays only.", "category": "rule", "quote": "Deploys happen on Tuesdays only."}])
     stored = await mcp_call(client, "tools/call", {"name": "memory_remember", "arguments": {
         "statement": "Deploys happen on Tuesdays only.", "kind": "procedural", "subjects": ["Deploys"],
     }})

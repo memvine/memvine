@@ -178,7 +178,7 @@ async def test_no_model_configured_returns_the_recall_without_an_answer(client):
         app.state.llm = llm
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["answered"] is False and body["reason"] == "model_unavailable"
+    assert body["answered"] is False and body["reason"] == "no_model"
     assert not body["recall"]["abstained"] and body["recall"]["items"]
 
 

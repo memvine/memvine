@@ -14,8 +14,9 @@ export function speakerOf(m: Pick<MemoryItem, "evidence">): string | null {
   return m.evidence.find((e) => e.identity)?.identity ?? null;
 }
 
-/** observed -> "seen in a run"; stated -> "Priya said"; claimed -> "assistant said, unverified"; inferred -> "inferred". */
-export function trustWords(m: Pick<MemoryItem, "assertion" | "evidence">): string {
+/** Saved by an agent on its own -> "saved by an agent", whatever it claims; observed -> "seen in a run"; stated -> "Priya said"; claimed -> "assistant said, unverified"; inferred -> "inferred". */
+export function trustWords(m: Pick<MemoryItem, "assertion" | "evidence" | "origin">): string {
+  if (m.origin === "agent") return "saved by an agent";
   switch (m.assertion) {
     case "observed":
       return "seen in a run";

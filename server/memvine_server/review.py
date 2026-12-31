@@ -1,14 +1,16 @@
 """The review loop: people keep, forget or correct what synthesis learned, and what they forget
 teaches the extraction gate.
 
-- Review state. Synthesis writes memory items as `new`; a person's own memory (POST /v1/memories,
-  a correction, MCP memory_remember) starts `kept`, and Keep / Still true (PATCH confirm) keeps one.
+- Review state. Synthesis writes memory items as `new`, and so does an agent's own save (MCP
+  memory_remember, agent_saves.py); a person's own memory (POST /v1/memories) starts `kept`, and
+  Keep / Still true (PATCH confirm) keeps one.
   New items are served by recall like any other: review is for people, not a filter on agents.
 - Forget as feedback. When a person forgets a synthesis-made memory, or says it is wrong and gives
   the correction, a private feedback case records the statement, its category, its evidence quotes
   and an excerpt of the source around the first quote. `memvine-server feedback-export` writes them
   as JSONL for the local gate (benchmark/knowledge/cases.py), which never stores them in the repo.
-- Never again. Synthesis drops a candidate that matches a memory a person forgot in this project:
+- Never again. Synthesis, and an agent's own save, drop a candidate that matches a memory a person
+  forgot in this project:
   the same wording, or embeddings at least FORGOTTEN_SIMILARITY alike.
 """
 from __future__ import annotations
@@ -43,11 +45,12 @@ def excerpt_around(content: str, quote: str, cap: int = EXCERPT_CHARS) -> str:
 
 
 async def _case_material(conn, project_id: UUID, memory_id: UUID):
-    """The memory and the material a feedback case keeps, or None for a memory not made by synthesis."""
+    """The memory and the material a feedback case keeps, or None for a memory a person
+    wrote (or the sample)."""
     mem = await (await conn.execute(
         "SELECT id, statement, category, origin FROM memory_items WHERE project_id = %s AND id = %s",
         (project_id, memory_id))).fetchone()
-    if not mem or (mem["origin"] or "synthesis") != "synthesis":
+    if not mem or (mem["origin"] or "synthesis") not in ("synthesis", "agent"):
         return None
     rows = await (await conn.execute(
         "SELECT v.episode_id, v.quote, e.content, e.expired_at FROM evidence v "

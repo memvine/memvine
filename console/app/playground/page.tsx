@@ -1,17 +1,20 @@
 import Link from "next/link";
 import { MessageCircleQuestion, Plus } from "lucide-react";
+import { NoModelNotice, WriteMemory } from "@/components/NoModel";
 import { PasteBox } from "@/components/PasteBox";
 import { LoadSampleButton } from "@/components/SampleData";
 import { cx, PageHeader } from "@/components/ui";
-import { currentProject, isSandbox } from "@/lib/api";
+import { currentProject, isLive, isSandbox, modelState } from "@/lib/api";
 import { RecallForm } from "./RecallForm";
 
 /** Ask memory a question, or Add to it by hand: the paste box the empty home opens on. */
 export default async function PlaygroundPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const project = await currentProject();
+  const [project, model] = await Promise.all([currentProject(), modelState()]);
   // Adding is a write, and the sandbox has no model to read what is pasted: it only asks.
   const add = !isSandbox && (await searchParams).tab === "add";
   const empty = Boolean(project.slug) && project.memoryCount === 0 && project.sourceCount === 0;
+  // The example questions are about the sample memory: they mean nothing to a project without it.
+  const sample = isSandbox || !isLive || (project.sampleSourceCount ?? 0) > 0;
   return (
     <>
       <PageHeader
@@ -19,6 +22,8 @@ export default async function PlaygroundPage({ searchParams }: { searchParams: P
         title={add ? "Add to memory" : "Ask memory"}
         description={isSandbox
           ? "Ask a question and see the briefing an agent would receive for it: the memories in it, the pages of work around them and the standing instructions."
+          : !model.ready
+          ? add ? "Save something your agents should know." : "Ask a question and see the memories an agent would be given for it."
           : add
           ? "Paste what was said and see what memory keeps from it, fact by fact, with the edges to what it already knew."
           : "Ask a question and read the answer, written only from this project's memory. Underneath is what it was based on: the briefing an agent would receive for the same question, the memories in it and the standing instructions."}
@@ -40,8 +45,9 @@ export default async function PlaygroundPage({ searchParams }: { searchParams: P
           ))}
         </nav>
       )}
+      {!model.ready && <div className="max-w-4xl"><NoModelNotice step={model.step} /></div>}
       {add ? (
-        <div className="max-w-4xl"><PasteBox mode="add" /></div>
+        <div className="max-w-4xl">{model.ready ? <PasteBox mode="add" /> : <WriteMemory />}</div>
       ) : (
         <>
           {empty && (
@@ -49,14 +55,14 @@ export default async function PlaygroundPage({ searchParams }: { searchParams: P
               <div className="min-w-0 flex-1">
                 <p className="font-medium text-text">This project has no memory yet</p>
                 <p className="mt-0.5 text-text-2">
-                  Load the sample to try the questions below against it: a moved launch date, a dropped class, and two people
-                  disagreeing about weekend escalations. Or <Link href="/playground?tab=add" className="underline underline-offset-2 hover:text-text">add</Link> a few lines of your own.
+                  Load the sample to have questions to try: a moved launch date, a dropped class, and two people
+                  disagreeing about weekend escalations. Or <Link href="/playground?tab=add" className="underline underline-offset-2 hover:text-text">add</Link> something of your own.
                 </p>
               </div>
               <LoadSampleButton variant="secondary" />
             </div>
           )}
-          <RecallForm />
+          <RecallForm sample={sample} />
         </>
       )}
     </>

@@ -455,6 +455,18 @@ export const mockApi: MemvineApi = {
     recordEvent(data, old.id, "corrected", { by: next.id });
     return next;
   },
+  async writeMemory(project, statement) {
+    const data = projectData(project);
+    const now = new Date().toISOString();
+    const item: MemoryItem = {
+      id: `mem_${randomBytes(6).toString("hex")}`, kind: "semantic", statement, subjects: [], category: "fact", validFrom: now, validTo: null,
+      recordedAt: now, status: "active", supersedes: null, supersededBy: null, assertion: "stated", confidence: "high", audience: "project",
+      evidence: [{ episodeId: "console", quote: statement, identity: "you@example.com" }], conflictsWith: [], staleReason: null, why: null, review: "kept",
+    } as unknown as MemoryItem;
+    data.memories.push(item);
+    recordEvent(data, item.id, "created", {});
+    return item;
+  },
   async shareMemory(project, id) {
     const memory = projectData(project).memories.find((m) => m.id === id);
     if (!memory) throw new Error("404 not-found");

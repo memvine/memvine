@@ -98,7 +98,7 @@ the console and these docs.
 
 | Edge | Meaning |
 | --- | --- |
-| `supersedes` | A newer fact replaces an older one; the old one keeps its end date. |
+| `supersedes` | A newer fact replaces an older one; the old one keeps its end date. It takes two checks: the second must name the question both answer and quote each answer, else both stay. |
 | `contradicts` | Two active facts disagree and neither is newer by evidence. |
 | `anchored` | A fact depends on a file at a version; it goes stale when the file changes. |
 | `decided_in` | A fact came out of a thread of work. |
@@ -421,7 +421,9 @@ Memory forgets in four ways:
    the last one" retires it.
 4. **It was refused as noise.** Progress events ("ran the tests"), status snapshots, plans nobody
    accepted, debugging guesses and tooling trivia never become memories at all. Progress belongs on
-   the thread page, not in knowledge.
+   the thread page, not in knowledge. The same holds for what an agent saves on its own (MCP
+   `memory_remember`): a log of its work is refused, with the reason, and what passes is marked as
+   saved by an agent and waits for review.
 
 ## What you don't do
 

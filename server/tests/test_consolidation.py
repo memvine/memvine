@@ -13,7 +13,7 @@ from conftest import needs_db
 
 from memvine_server import consolidation
 from memvine_server.embeddings import DIMENSIONS
-from memvine_server.extraction.prompts import CONSOLIDATE_BAR_SYSTEM, CONSOLIDATE_PAIRS_SYSTEM
+from memvine_server.extraction.prompts import CONFIRM_UPDATE_SYSTEM, CONSOLIDATE_BAR_SYSTEM, CONSOLIDATE_PAIRS_SYSTEM
 from memvine_server.worker import drain
 
 pytestmark = needs_db
@@ -33,8 +33,8 @@ class Judge:
     """A fake fast model for the two consolidation prompts. `pairs` maps (older text, newer text)
     fragments to a relation (default different); `fails` lists statement fragments that fail the bar."""
 
-    def __init__(self, pairs: dict | None = None, fails: list[str] | None = None) -> None:
-        self.pairs, self.fails, self.calls = pairs or {}, fails or [], []
+    def __init__(self, pairs: dict | None = None, fails: list[str] | None = None, confirms: bool | None = True) -> None:
+        self.pairs, self.fails, self.calls, self.confirms = pairs or {}, fails or [], [], confirms
 
     async def complete(self, system: str, user: str, *, max_tokens: int = 4096) -> str:
         self.calls.append((system, user))
@@ -44,6 +44,9 @@ class Judge:
                 relation = next((r for (o, w), r in self.pairs.items() if o in older and w in newer), "different")
                 out.append({"pair": int(n), "relation": relation, "reason": "test"})
             return json.dumps({"pairs": out})
+        if system == CONFIRM_UPDATE_SYSTEM:
+            older, newer = (part.split("): ", 1)[1] for part in user.rsplit("OLDER (", 1)[-1].split("\nNEWER ("))
+            return "" if self.confirms is None else json.dumps({"question": "What is the current value?", "no_longer_true": older, "now": newer, "replaces": self.confirms})
         if system == CONSOLIDATE_BAR_SYSTEM:
             out = []
             for n, statement in re.findall(r"ITEM (\d+)\nstatement: (.*)", user):
@@ -152,6 +155,28 @@ async def test_changed_value_goes_to_the_model_and_supersedes(client):
         assert n["status"] == "active" and n["supersedes"] == old
         assert ("superseded", "consolidation") in await event_kinds(conn, old)
         assert ("supersedes", "consolidation") in await event_kinds(conn, new)
+
+
+@pytest.mark.asyncio
+async def test_a_replacement_the_second_check_does_not_confirm_keeps_both(client):
+    from memvine_server.main import app
+
+    pid = await pid_of(app, client.project_slug)
+    async with app.state.pool.connection() as conn:
+        await fillers(conn, pid)
+        old = await add(conn, pid, "One person maintains the ledger.", vec(1), days_ago=9, recalled=True)
+        new = await add(conn, pid, "The ledger is a teaching project.", vec(1, 0.85), days_ago=1, recalled=True)
+    pairs = {("One person", "teaching"): "update"}
+    # No answer: nothing is decided, and the next run asks again.
+    assert (await run(app, pid, Judge(pairs=pairs, confirms=None)))["superseded"] == 0
+    judge = Judge(pairs=pairs, confirms=False)
+    assert (await run(app, pid, judge))["superseded"] == 0 and len(judge.asked(CONFIRM_UPDATE_SYSTEM)) == 1
+    async with app.state.pool.connection() as conn:
+        assert (await item(conn, old))["status"] == (await item(conn, new))["status"] == "active"
+    # Settled: the pair is not asked about again.
+    again = Judge(pairs=pairs)
+    await run(app, pid, again)
+    assert not again.asked(CONSOLIDATE_PAIRS_SYSTEM)
 
 
 @pytest.mark.asyncio
@@ -487,3 +512,23 @@ def test_bar_verdicts_tolerate_strings_and_need_a_named_test():
     assert _as_int("2") == 2 and _as_int(3) == 3 and _as_int(True) is None and _as_int("x") is None
     assert _as_bool("false") is False and _as_bool(True) is True and _as_bool("maybe") is None
     assert "not in the code" in BAR_TESTS and "" not in BAR_TESTS
+
+
+@pytest.mark.asyncio
+async def test_quoted_previous_value_recovers_a_close_candidate_across_different_tags(client):
+    from memvine_server.extraction.extract import Candidate
+    from memvine_server.main import app
+    from memvine_server.reconcile import _related
+
+    pid = await pid_of(app, client.project_slug)
+    cand = Candidate("The batch limit changed to 75.", "semantic", ["worker"], "stated", "high", None,
+                     "We changed the batch limit from 42 to 75.")
+    async with app.state.pool.connection() as conn:
+        old = await add(conn, pid, "Batch size is 42.", vec(1, 0.77), subjects=("batch",))
+        await add(conn, pid, "Batch size is 142.", vec(1, 0.78), subjects=("jobs",))
+        await add(conn, pid, "There are 42 offices.", vec(1, 0.65), subjects=("offices",))
+        await add(conn, pid, "Size is 42.", vec(1, 0.77), audience="other", subjects=("batch",))
+        related = await _related(conn, pid, cand, vec(1), "project", candidate_floor=0.72)
+        assert [r["id"] for r in related] == [old]
+        cand.quote = "The batch limit changed to 75."
+        assert not await _related(conn, pid, cand, vec(1), "project", candidate_floor=0.72)

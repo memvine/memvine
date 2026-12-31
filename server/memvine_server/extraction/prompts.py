@@ -39,6 +39,34 @@ def session_state_user(previous_state: str, turns: str) -> str:
     return f"Previous state:\n{previous_state}\n\nNew turns:\n{turns}"
 
 
+# Replacing retires the older memory, so one verdict is not enough. Judged beside several items, the fast
+# model calls two facts about one project an update when both hold ("the app has no accounts" replaced by
+# "finishing a book is a manual action"), and no similarity floor separates those from real changes.
+# Asked for the words that stopped being true, it finds none.
+CONFIRM_UPDATE_SYSTEM = """A memory system is about to retire an OLDER memory because a NEWER one seems to replace it. Check that it really does. A retired memory is never used again.
+
+First name the one plain question that OLDER answers and that NEWER answers again, differently: "Which day are invoices sent?", "Who approves refunds?". Both answers must be stated outright. If NEWER does not say it and you would have to infer its answer, there is no such question. Something OLDER calls pending, undecided or planned counts as an answer, and NEWER may settle it.
+
+Return ONLY a JSON object, in this field order:
+{"question": string | null, "no_longer_true": string | null, "now": string | null, "replaces": true | false}
+- question: that question, or null when there is none.
+- no_longer_true: OLDER's answer to it, copied exactly from OLDER (the shortest run of words that carries it), or null.
+- now: NEWER's answer to the same question, copied exactly from NEWER, or null.
+- replaces: true only when both answers are given and they cannot both be true.
+
+These do not replace anything, so every answer is null: NEWER adds a rule, reason, goal, priority, exception or detail; NEWER is about another part, feature or question of the same project or person; NEWER is broader or more recent but OLDER still holds; a reader could follow both at once. When you have to argue for it, answer null: keeping two memories costs little, losing a true one costs a lot.
+
+Examples:
+OLDER "Invoices are sent on the 1st of the month." NEWER "Invoices go out on the 3rd, no longer on the 1st as before." -> {"question": "Which day are invoices sent?", "no_longer_true": "on the 1st of the month", "now": "on the 3rd", "replaces": true}
+OLDER "Whether the fix ships in 4.2.0 is undecided." NEWER "The fix ships in 4.2.1." -> {"question": "Which release has the fix?", "no_longer_true": "is undecided", "now": "ships in 4.2.1", "replaces": true}
+OLDER "The app works offline and has no accounts." NEWER "The app never archives a note by itself; archiving is a button." -> {"question": null, "no_longer_true": null, "now": null, "replaces": false}
+OLDER "Refunds are never automatic." NEWER "Support cares more about fast answers than about the cost of refunds." -> {"question": null, "no_longer_true": null, "now": null, "replaces": false}"""
+
+
+def confirm_update_user(older: str, older_date: str, newer: str, newer_date: str) -> str:
+    return f"OLDER ({older_date}): {older}\nNEWER ({newer_date}): {newer}"
+
+
 def reconcile_user(new_statement: str, new_date: str, existing: list[tuple[str, str]]) -> str:
     """existing: (date, statement) pairs, numbered from 1 in the prompt."""
     lines = [f"EXISTING {i} ({date}): {statement}" for i, (date, statement) in enumerate(existing, 1)]
@@ -113,6 +141,7 @@ What passes:
 - fact: only about the world outside the code that the code cannot show: shared resources and who else uses them, which environment or account is which, what a person says runs in a shared or production environment (its database, version, host or port: the repo does not show what production runs), ownership, external deadlines and vendor changes that affect the project ("The payment provider turns on a 30-day idle refresh-token limit in production from 4 Nov 2026"). A date the whole team works to is such a fact when it is set or moved, even when said in passing during other work: a launch, a freeze, a cut-off ("The public launch moved from 31 Oct to 14 Nov 2026 because legal pushed back on the refund copy"), with valid_until that date. What a release contains is not.
 
 Never memory, however true or interesting:
+- a log, whatever the work is (code, a document, research, an analysis): that something was done, written, reviewed, checked, approved, frozen or verified, on which date, in which version or draft, with what score or count, and where its files are. A log says what happened; memory says what to do or what holds from now on. When a log contains a lasting rule or decision, keep that alone, without the version, date, figures and paths around it.
 - the work and its findings: root-cause analyses and code traces of a bug, what a fix changes, what a PR contains, test or QA results, how many runs passed, what was reproduced, a known bug (it belongs in its ticket), a release's scope, merge order, who is doing what, workers or agents started, plans, proposals, options, open questions, next steps.
 - states of the moment: "as of <date> ...", what is deployed where right now, which version is active, what is merged or unmerged, what is broken today, what something is waiting on.
 - descriptions of the code, of a tool the team built, or of how to run it (commands, flags, file layout, which model an agent uses): those are in the repo.
@@ -124,7 +153,7 @@ Never memory, however true or interesting:
 
 Coding sessions. A message of role "tool" is the client's one-line summary of the tool work between two replies ("[tools] Read ok: src/x.py; Bash `pytest -q` failed (exit 1): E connection refused ..."). Use it to see what happened, never as an item. A failure followed by a fix is memory only when the trap will catch the next person on a different task (an environment or tooling trap such as "the tests need Postgres on 5433; 5432 is another app's"), not when it was a bug in the code being changed.
 
-Writing an item: one self-contained statement that makes sense with no other context. Name the system or person; absolute dates. Put the reason in "why". A statement never carries undecided status ("pending a decision", "not yet decided", "awaiting"); if the question is not decided, there is nothing to keep.
+Writing an item: one self-contained statement that makes sense with no other context. Name the system or person; absolute dates. Put the reason in "why". When the source explicitly describes a change, preserve that transition in "statement" (for example, "the weekly review moved to Thursday"). State the current value, with the retired value only in the source quote. Do not invent a transition from a bare fact. A statement never carries undecided status ("pending a decision", "not yet decided", "awaiting"); if the question is not decided, there is nothing to keep.
 
 Return ONLY a JSON array (possibly empty). Each element:
 {
@@ -330,7 +359,7 @@ def instructions_block(instructions: str) -> str:
         "They adjust WHAT counts as worth keeping here, within the rules above:\n"
         "- \"Never keep X\" / \"don't keep X\": follow it strictly. Do not keep an item about X, and do not keep an item "
         "that would carry X (a name, a value, a quote) even if the item would otherwise pass. If dropping X leaves nothing "
-        "worth keeping, return no item.\n"
+        "worth keeping, return no item. Do not reconstruct a general rule from incidental context in an excluded example. Only keep an independent fact if the speaker stated it separately.\n"
         "- \"Also keep Y\" / \"keep Y\": the team has said Y matters to work on this project beyond the task at hand, so "
         "an item about Y passes test 1 (another task) here. Keep a concrete, durable statement about Y from the excerpt, "
         "even a step-by-step procedure, when the code and repo would not tell the reader (test 2) and it stays true after "
@@ -383,6 +412,17 @@ def knowledge_user(label: str, occurred_at: str, content: str, project: str, thr
     if context:
         head += f"<context>\n{context}\n</context>\n\n"
     return f"{head}<excerpt>\n{content}\n</excerpt>"
+
+
+# What an agent saves on its own (agent_saves.py): added after the excerpt that holds the text.
+AGENT_SAVE_BLOCK = """<agent_save>
+This excerpt is not a conversation. It is one text that an agent asked to store as a memory, by calling a tool. Judge it by the rules above:
+- That the agent asked is no reason to keep it. Agents often save a log of their own work: what was finished, reviewed, verified or approved, which version, what it scored, where the files are.
+- A rule, decision, preference, gotcha or outside fact it states counts as settled ("stated"), though no person is quoted.
+- There is little here to tell you what the project is. A rule, decision or fact about something that lasts and that more than one task will touch (a product, a paper, a dataset, a service) passes test 1, even when it names only that one thing; one about a single pull request, ticket or run does not. When a text is a plain statement of what to do or what holds, not a log, and only how far it reaches is in doubt, keep it: a person reviews it.
+- Return at most one item. If the text is already one plain lasting statement, return it word for word. If a lasting statement sits inside a log, the item is that statement alone: name the thing it is about, and leave out the log's versions, dates, counts, scores, paths and file names.
+- When you keep nothing, return {"items": [], "refused": "<why, in under 20 words, said to the agent>"} instead of [].
+</agent_save>"""
 
 
 # ------------------------------------------------------------------ background consolidation

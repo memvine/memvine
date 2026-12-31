@@ -13,7 +13,7 @@ import logging
 from datetime import UTC, datetime
 
 from .config import settings
-from .extraction.llm import LLM
+from .extraction.llm import LLM, is_configured
 from .extraction.prompts import ASK_SYSTEM, ask_user
 from .models import AskResponse, RecallResponse
 
@@ -31,8 +31,8 @@ async def answer(llm: LLM | None, question: str, recall: RecallResponse, *, as_o
     # rules for how to answer, not an answer to this question.
     if recall.abstained or not recall.briefing.strip():
         return AskResponse(answered=False, reason="nothing_relevant", recall=recall)
-    if llm is None:
-        return AskResponse(answered=False, reason="model_unavailable", recall=recall)
+    if not is_configured(llm):
+        return AskResponse(answered=False, reason="no_model", recall=recall)
     prompt = ask_user(question, recall.briefing, (as_of or datetime.now(UTC)).strftime("%-d %b %Y"))
     try:
         text = await asyncio.wait_for(llm.complete(ASK_SYSTEM, prompt, max_tokens=ASK_MAX_TOKENS), settings.ask_timeout)
