@@ -22,8 +22,6 @@ Memvine keeps track of decisions and why you made them. You choose what to share
 npx memvine
 ```
 
-<sub>Requires Node.js 18+ on macOS 13+ or Linux with glibc 2.35+ (arm64 or x64). Allow about 800 MB for the local install.</sub>
-
 ### Save and recall your first memory
 
 Choose **None for now** to try Memvine without a model. Skip agent setup for this walkthrough.
@@ -66,3 +64,7 @@ When a linked file changes, Memvine flags the memory for review.
 | **Build with Memvine** | [Python](sdk/python/README.md) · [TypeScript](sdk/typescript/README.md) · [MCP](server/README.md#mcp) · [Server API](server/README.md) |
 | **Learn more** | [Capabilities and limits](docs/what-memvine-does.md) · [Security](docs/security.md) · [Changelog](CHANGELOG.md) |
 | **Project** | [Contributing](CONTRIBUTING.md) · [Report a security issue privately](SECURITY.md) · [Benchmark credits](benchmark/beam/NOTICE.md) · [MIT license](LICENSE) |
+
+## System requirements
+
+Requires Node.js 18+ on macOS 13+ or Linux with glibc 2.35+ (arm64 or x64). Allow about 800 MB for the local install.
