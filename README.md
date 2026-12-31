@@ -8,6 +8,13 @@
 <p align="center"><strong>Shared memory for Claude Code, Codex and your team.</strong></p>
 
 <p align="center">
+  <a href="https://www.npmjs.com/package/memvine"><img src="https://img.shields.io/npm/v/memvine?style=for-the-badge&amp;label=npm&amp;labelColor=343b46&amp;color=1665b8&amp;logo=npm&amp;logoColor=white" alt="npm version"></a>
+  <a href="https://nodejs.org/en/download"><img src="https://img.shields.io/node/v/memvine?style=for-the-badge&amp;label=node.js&amp;labelColor=343b46&amp;color=1665b8&amp;logo=nodedotjs&amp;logoColor=white" alt="Supported Node.js versions"></a>
+  <a href="https://www.npmjs.com/package/memvine?activeTab=versions"><img src="https://img.shields.io/npm/dm/memvine?style=for-the-badge&amp;label=downloads&amp;labelColor=343b46&amp;color=1665b8" alt="Monthly npm downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/npm/l/memvine?style=for-the-badge&amp;label=license&amp;labelColor=343b46&amp;color=1665b8" alt="MIT license"></a>
+</p>
+
+<p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/how-memory-works.md">How it works</a> ·
   <a href="https://www.memvine.dev/">Website</a>
