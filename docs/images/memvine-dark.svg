@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="156" viewBox="0 0 960 156" role="img" aria-labelledby="title">
+  <title id="title">Memvine</title>
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <rect width="12" height="12" fill="#8792a2" opacity=".19"/>
+    </pattern>
+    <linearGradient id="fade"><stop stop-color="white"/><stop offset=".55" stop-color="white" stop-opacity=".85"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+    <mask id="edge"><rect width="260" height="132" fill="url(#fade)"/></mask>
+  </defs>
+  <g transform="translate(12 12)">
+    <rect width="260" height="132" fill="url(#grid)" mask="url(#edge)"/>
+    <path fill="#8792a2" opacity=".47" d="M20 20h12v12H20z M40 100h12v12H40z M100 40h12v12h-12z M140 120h12v12h-12z M180 20h12v12h-12z M0 80h12v12H0z"/>
+    <path fill="#8fb8ff" d="M40 40h12v12H40z M80 80h12v12H80z M140 60h12v12h-12z M20 120h12v12H20z"/>
+    <rect x="76" y="76" width="20" height="20" fill="none" stroke="#8fb8ff" stroke-width="1.5"/>
+  </g>
+  <g transform="translate(948 144) rotate(180)">
+    <rect width="260" height="132" fill="url(#grid)" mask="url(#edge)"/>
+    <path fill="#8792a2" opacity=".47" d="M20 20h12v12H20z M40 100h12v12H40z M100 40h12v12h-12z M140 120h12v12h-12z M180 20h12v12h-12z M0 80h12v12H0z"/>
+    <path fill="#8fb8ff" d="M40 40h12v12H40z M80 80h12v12H80z M140 60h12v12h-12z M20 120h12v12H20z"/>
+    <rect x="76" y="76" width="20" height="20" fill="none" stroke="#8fb8ff" stroke-width="1.5"/>
+  </g>
+  <g transform="translate(300 39) scale(3.7)" stroke="#8fb8ff" fill="none" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M10 17.5V9M10 11C10 7.4 7.6 5 4 5c0 3.6 2.4 6 6 6ZM10 9c0-3.3 2.2-5.5 5.6-5.5 0 3.3-2.2 5.5-5.6 5.5Z"/>
+  </g>
+  <text x="382" y="101" fill="#f0f6fc" font-family="IBM Plex Sans, Arial, sans-serif" font-weight="700" font-size="68" letter-spacing="-3">memvine</text>
+</svg>
