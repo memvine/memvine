@@ -10,7 +10,6 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/how-memory-works.md">How it works</a> ·
-  <a href="deploy/README.md">Docker</a> ·
   <a href="https://www.memvine.dev/">Website</a>
 </p>
 
