@@ -117,7 +117,7 @@ interface ServerMemory {
   recorded_at: string; status: MemoryItem["status"]; supersedes: string | null; superseded_by: string | null;
   assertion: MemoryItem["assertion"]; confidence: MemoryItem["confidence"]; audience: string;
   evidence: { episode_id: string; quote: string; identity?: string | null }[]; conflicts_with?: string[]; stale_reason?: string | null; scope?: "project" | "thread" | null; slot?: string | null;
-  category?: MemoryItem["category"]; why?: string | null; thread_id?: string | null; review?: "new" | "kept";
+  category?: MemoryItem["category"]; why?: string | null; thread_id?: string | null; review?: "new" | "kept"; origin?: MemoryItem["origin"];
   expired?: boolean; last_recalled_at?: string | null; recall_count?: number;
   flag?: MemoryItem["flag"]; flag_reason?: string | null; flag_related?: string | null;
   retired_reason?: MemoryItem["retiredReason"]; merged_into?: string | null; shared_at?: string | null; shared_ref?: string | null;
@@ -139,6 +139,7 @@ const toMemory = (m: ServerMemory): MemoryItem => ({
   lastRecalledAt: m.last_recalled_at ?? null,
   recallCount: m.recall_count ?? 0,
   review: m.review ?? "kept",
+  origin: m.origin ?? null,
   flag: m.flag ?? null,
   flagReason: m.flag_reason ?? null,
   flagRelated: m.flag_related ?? null,
@@ -500,6 +501,9 @@ export const liveApi: MemvineApi = {
     }
     return toMemory(created.memory);
   },
+  async writeMemory(project, statement) {
+    return toMemory((await call<{ memory: ServerMemory }>("/v1/memories", { method: "POST", project, body: { statement } })).memory);
+  },
   async setMemoryStatus(project, id, status) {
     await call(`/v1/memories/${id}`, { method: "PATCH", body: { status }, project });
   },
@@ -626,7 +630,7 @@ export const liveApi: MemvineApi = {
   },
   async ask(project, query, budget, options = {}): Promise<AskResult> {
     try {
-      const r = await call<{ answer: string | null; answered: boolean; reason: "nothing_relevant" | "model_unavailable" | null; recall: ServerRecall }>(
+      const r = await call<{ answer: string | null; answered: boolean; reason: AskResult["reason"]; recall: ServerRecall }>(
         "/v1/ask", { method: "POST", body: recallBody(query, budget, options), project });
       return { answer: r.answer ?? null, answered: r.answered, reason: r.reason ?? null, recall: toRecall(r.recall) };
     } catch (e) {

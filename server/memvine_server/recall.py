@@ -144,6 +144,15 @@ def _clip(text: str, limit: int = NEIGHBOR_CHARS) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
+def recall_statement(row) -> str:
+    """Keep the model's selection input and the agent's decision rationale in sync."""
+    text = row["statement"]
+    reason = (row.get("why") or "").strip()
+    if row.get("category") == "decision" and reason and normalize(reason).rstrip(".") not in normalize(text):
+        return f"{text.rstrip('.')}. Reason: {reason}"
+    return text
+
+
 def render_line(row, previous: str | None, conflicts: list[tuple[str, datetime]] | None = None,
                 links: dict | None = None) -> str:
     """One fact as an agent reads it: what it is, when, how far to trust it and its edges, in the
@@ -178,7 +187,7 @@ def render_line(row, previous: str | None, conflicts: list[tuple[str, datetime]]
     stale = row["status"] == "stale" and row.get("stale_reason")
     if stale:
         head.append("MAY BE OUTDATED")
-    parts = [f"[{', '.join(head)}] {row['statement'].rstrip('.')}"]
+    parts = [f"[{', '.join(head)}] {recall_statement(row).rstrip('.')}"]
     if previous:
         parts.append(f" (was: {previous.rstrip('.')})")
     for other, _ in conflicts or []:
@@ -267,13 +276,16 @@ async def recall(conn, embedder: Embedder, project_id: UUID, req: RecallRequest,
         # were slots restate the conversation and are not served; its own words are (relevant_passages).
         base += " AND slot IS NOT NULL"
 
+    # RRF assigns different scores to different positions. A profile recall updates rows,
+    # so PostgreSQL heap order can change between identical requests, even in historical views.
+    tie_break = ", recorded_at DESC, id" if detail else ""
     vector_rows = await (
         await conn.execute(
             f"""
             SELECT {MEMORY_COLUMNS}, embedding, 1 - (embedding <=> %s::vector) AS similarity, 0::float AS rank,
                    {unused} AS unused
             {base} AND embedding IS NOT NULL
-            ORDER BY embedding <=> %s::vector LIMIT %s
+            ORDER BY embedding <=> %s::vector{tie_break} LIMIT %s
             """,
             [embedding, project_id, statuses, *time_params, embedding, pool],
         )
@@ -288,7 +300,7 @@ async def recall(conn, embedder: Embedder, project_id: UUID, req: RecallRequest,
             SELECT {MEMORY_COLUMNS}, embedding, coalesce(1 - (embedding <=> %s::vector), 0)::float AS similarity,
                    ts_rank(tsv, {or_query}) AS rank, {unused} AS unused
             {base} AND plainto_tsquery('english', %s)::text <> '' AND tsv @@ {or_query}
-            ORDER BY rank DESC LIMIT %s
+            ORDER BY rank DESC{tie_break} LIMIT %s
             """,
             [embedding, req.query, project_id, statuses, *time_params, req.query, req.query, pool],
         )
@@ -390,7 +402,7 @@ async def recall(conn, embedder: Embedder, project_id: UUID, req: RecallRequest,
         # model is shown the pages and cannot bring one of those memories back.
         ids = [] if page_alone else [mid for _, mid in ranked_ids[:GATE_CANDIDATES]]
         picked = await gate(llm, req.query, [*ids, *(t["id"] for t in similar_pages)],
-                            [*(rows[mid]["statement"] for mid in ids), *(page_line(t) for t in similar_pages)])
+                            [*(recall_statement(rows[mid]) for mid in ids), *(page_line(t) for t in similar_pages)])
     if page_alone:
         if picked is None:  # the model gave no answer: as before, similarity alone serves no page
             return await nothing_relevant()

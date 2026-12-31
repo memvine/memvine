@@ -6,11 +6,12 @@ import type { ReactNode } from "react";
 import { ArrowRight, MessageCircleQuestion } from "lucide-react";
 import { AutoRefresh } from "@/components/client";
 import { EmptyProject, SetupSteps, type SetupStep } from "@/components/EmptyProject";
+import { NoModelNotice } from "@/components/NoModel";
 import { Receipt } from "@/components/Receipt";
 import { SynthesisBanner } from "@/components/SynthesisBanner";
 import { Badge, ButtonLink, Card, CardHeader, cx, shortDate, timeAgo } from "@/components/ui";
 import { ProfileLines, ProfileMeta, RebuildButton } from "@/components/ProfileLines";
-import { canManage, currentProject, getProjectProfile, getUsage, listEpisodes, listKeys, listMemories, listRequests, listSessions, listThreads } from "@/lib/api";
+import { canManage, currentProject, getProjectProfile, getUsage, listEpisodes, listKeys, listMemories, listRequests, listSessions, listThreads, modelState } from "@/lib/api";
 import { SAMPLE_PREFIX } from "@/lib/sample-data";
 import type { ConsolidationStats, MemoryItem, RequestLog } from "@/lib/types";
 
@@ -27,7 +28,7 @@ const newest = (a: MemoryItem, b: MemoryItem) => b.recordedAt.localeCompare(a.re
 
 export default async function HomePage() {
   const project = await currentProject();
-  const [unreviewed, flagged, active, stale, superseded, episodes, keys, requests, sessions, usage, threads, profile, manage] = await Promise.all([
+  const [unreviewed, flagged, active, stale, superseded, episodes, keys, requests, sessions, usage, threads, profile, manage, model] = await Promise.all([
     listMemories(project.slug, { review: "new" }),
     listMemories(project.slug, { flag: "any" }),
     listMemories(project.slug, { status: "active" }),
@@ -41,6 +42,7 @@ export default async function HomePage() {
     listThreads(project.slug),
     getProjectProfile(project.slug),
     canManage(),
+    modelState(),
   ]);
 
   const live = [...active, ...stale];
@@ -114,7 +116,9 @@ export default async function HomePage() {
             {tending > 0 && (
               <>
                 <span aria-hidden>·</span>
-                <AutoRefresh active label={`tending ${tending} session${tending === 1 ? "" : "s"}`} seconds={8} />
+                {model.ready
+                  ? <AutoRefresh active label={`tending ${tending} session${tending === 1 ? "" : "s"}`} seconds={8} />
+                  : <span>{`${tending} session${tending === 1 ? "" : "s"} waiting for a model`}</span>}
               </>
             )}
           </p>
@@ -122,10 +126,11 @@ export default async function HomePage() {
         <ButtonLink href="/playground" variant="primary"><MessageCircleQuestion aria-hidden /> Ask memory</ButtonLink>
       </header>
 
-      {project.slug && <SynthesisBanner project={project.slug} />}
+      {project.slug && model.ready && <SynthesisBanner project={project.slug} />}
+      {hasMemory && !model.ready && <NoModelNotice step={model.step} />}
 
       {!hasMemory ? (
-        <EmptyProject connect={connect} tending={tending} />
+        <EmptyProject connect={connect} tending={tending} model={model} />
       ) : (
         <>
           <dl className="mb-6 grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-surface sm:grid-cols-4">

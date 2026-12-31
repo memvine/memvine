@@ -9,7 +9,7 @@ import { edgeVerb } from "@/lib/graph";
 import type { AskResult, RecallResult } from "@/lib/types";
 
 const EXAMPLES = [
-  "What is in release 4.2.0?", "Who merges release work?", "Why did we drop InvoiceFieldAliases?", "When is the launch?", "How do escalations work?",
+  "What is in release 4.2.0?", "Who merges release work?", "When is the launch?", "How do escalations work?",
   // Deliberately unrelated: recall should abstain rather than send filler.
   "What is the weather in Paris?",
 ];
@@ -60,6 +60,7 @@ function AnswerText({ text }: { text: string }) {
 /** Why there is no answer, in one sentence. */
 const NO_ANSWER: Record<NonNullable<AskResult["reason"]>, string> = {
   nothing_relevant: "Nothing in this project's memory is relevant to the question, so there is no answer.",
+  no_model: "No model is chosen, so no answer is written. These are the memories an agent would be given.",
   model_unavailable: "The model could not be reached, so there is no written answer. What memory returned for the question is below.",
   ask_unsupported: "This server is older than the console and does not write answers yet. What memory returned for the question is below.",
   sandbox: "The sandbox runs without a model, so no answer is written. What recall returned for the question is below.",
@@ -147,10 +148,41 @@ function Abstained({ result }: { result: RecallResult }) {
   );
 }
 
-export function RecallForm() {
+export function RecallForm({ sample }: { sample: boolean }) {
   const [state, action, pending] = useActionState<AskState, FormData>(runAsk, {});
   const asked = state.result;
   const result = asked?.recall;
+  // With no model there is no answer to lead with: the memories are what was asked for.
+  const memories = result && result.items.length > 0 && (
+                <Card className="min-w-0">
+                  <CardHeader title="Memories, in rank order" description={`${result.items.length} included · score is recall's ranking score`} />
+                  <ol className="divide-y divide-border">
+                    {result.items.map((m, i) => (
+                      <li key={m.id}>
+                        <Link href={`/memories?open=${m.id}`} className="flex items-start gap-3 px-5 py-3 transition-colors hover:bg-surface-2">
+                          <span className="w-4 shrink-0 pt-px text-[12px] tabular-nums text-text-3">{i + 1}</span>
+                          <span className="min-w-0 flex-1 text-[13px] text-text">
+                            {m.statement}
+                            {m.related && m.related.length > 0 && (
+                              <span className="mt-1 block space-y-0.5">
+                                {m.related.map((r) => (
+                                  <span key={`${r.kind}-${r.direction}-${r.id}`} className="block truncate text-[12px] text-text-3">
+                                    <span className={cx("font-medium", r.kind === "contradicts" ? "text-bad" : "text-text-2")}>{edgeVerb(r.kind, r.direction)}</span> {r.statement}
+                                  </span>
+                                ))}
+                              </span>
+                            )}
+                          </span>
+                          <span className="shrink-0 pt-px font-mono text-[12px] tabular-nums text-text-2" title="score">
+                            {m.score === null || m.score === undefined ? "–" : m.score.toFixed(3)}
+                          </span>
+                          <span className="hidden shrink-0 gap-1 sm:flex"><StatusBadge status={m.status} /><AssertionBadge assertion={m.assertion} /></span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ol>
+                </Card>
+              );
 
   return (
     <div className="space-y-6">
@@ -169,7 +201,7 @@ export function RecallForm() {
           </div>
           {state.error && <div className="mt-2"><FormError>{state.error}</FormError></div>}
         </form>
-        <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3 sm:px-5">
+        {sample && <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3 sm:px-5">
           <Eyebrow className="mr-1">Try</Eyebrow>
           {EXAMPLES.map((e) => (
             <form key={e} action={action} data-sandbox-allow>
@@ -178,13 +210,13 @@ export function RecallForm() {
               <button className="h-7 rounded-full border border-border px-3 text-[12.5px] text-text-2 transition-colors hover:border-border-strong hover:bg-surface-2 hover:text-text">{e}</button>
             </form>
           ))}
-        </div>
+        </div>}
       </Card>
 
       {asked && result && (
         <>
-          <Answer result={asked} />
-          <h2 className="-mb-3 text-[13.5px] font-medium text-text">{asked.answered ? "Based on" : "What memory returned"}</h2>
+          {asked.reason === "no_model" ? memories : <Answer result={asked} />}
+          <h2 className="-mb-3 text-[13.5px] font-medium text-text">{asked.answered ? "Based on" : asked.reason === "no_model" ? "Details" : "What memory returned"}</h2>
           <Summary result={result} budget={state.budget} />
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="min-w-0 space-y-6">
@@ -223,36 +255,7 @@ export function RecallForm() {
                   </ul>
                 </Card>
               )}
-              {result.items.length > 0 && (
-                <Card className="min-w-0">
-                  <CardHeader title="Memories, in rank order" description={`${result.items.length} included · score is recall's ranking score`} />
-                  <ol className="divide-y divide-border">
-                    {result.items.map((m, i) => (
-                      <li key={m.id}>
-                        <Link href={`/memories?open=${m.id}`} className="flex items-start gap-3 px-5 py-3 transition-colors hover:bg-surface-2">
-                          <span className="w-4 shrink-0 pt-px text-[12px] tabular-nums text-text-3">{i + 1}</span>
-                          <span className="min-w-0 flex-1 text-[13px] text-text">
-                            {m.statement}
-                            {m.related && m.related.length > 0 && (
-                              <span className="mt-1 block space-y-0.5">
-                                {m.related.map((r) => (
-                                  <span key={`${r.kind}-${r.direction}-${r.id}`} className="block truncate text-[12px] text-text-3">
-                                    <span className={cx("font-medium", r.kind === "contradicts" ? "text-bad" : "text-text-2")}>{edgeVerb(r.kind, r.direction)}</span> {r.statement}
-                                  </span>
-                                ))}
-                              </span>
-                            )}
-                          </span>
-                          <span className="shrink-0 pt-px font-mono text-[12px] tabular-nums text-text-2" title="score">
-                            {m.score === null || m.score === undefined ? "–" : m.score.toFixed(3)}
-                          </span>
-                          <span className="hidden shrink-0 gap-1 sm:flex"><StatusBadge status={m.status} /><AssertionBadge assertion={m.assertion} /></span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ol>
-                </Card>
-              )}
+              {asked.reason !== "no_model" && memories}
             </div>
           </div>
         </>

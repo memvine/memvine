@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>How Memvine works</title>
-  <meta name="description" content="One lesson followed through a real run: said once to a coding agent, kept by Memvine with its source, used by a teammate's agent, and rechecked when the code changed.">
+  <meta name="description" content="Save a project rule, ask a question and inspect the context Memvine returns to a coding agent.">
   <link rel="canonical" href="https://www.memvine.dev/how-it-works">
   <meta property="og:site_name" content="Memvine">
   <meta property="og:title" content="How Memvine works">
@@ -45,71 +45,63 @@
 
   <main class="how">
     <h1>How Memvine works</h1>
-    <p class="lede">Your agent should not need telling twice. Here is one lesson, followed through a real run.</p>
+    <p class="lede">Try a project rule in the local console. You can save it and see what an agent would receive before you choose a model.</p>
 
     <div class="tour-track">
     <div class="tour">
       <section class="step current">
         <button type="button" aria-controls="said" aria-current="step">
-          <span class="name">Conversation</span>
-          <span class="what">You tell your agent something the code does not say: a field that looks like a duplicate has to stay.</span>
+          <span class="name">Start with a decision</span>
+          <span class="what">In this example, the release process changed after a failed deployment. The README still shows the old command.</span>
         </button>
         <figure id="said">
           <div class="talk">
-            <p class="you"><span class="who">You</span>I'm tidying invoices.py before the release. Read it and tell me what you would change. Don't edit anything yet.</p>
-            <p class="agent"><span class="who">Your agent</span>I read <code>invoices.py</code>. It's 21 lines and mostly fine. Here is what I'd change, most important first. …</p>
-            <p class="you"><span class="who">You</span>Leave legacy_total in invoices.py alone. It looks like a duplicate of total_cents, but the iOS app before version 4.2 still reads it. It was removed in a cleanup once and the app crashed for everyone who hadn't updated.</p>
-            <p class="agent"><span class="who">Your agent</span>Understood. <code>legacy_total</code> stays, and I'm dropping item 1 from the list. The earlier review left that part open, and your answer settles it. …</p>
+            <p class="you"><span class="who">Release rule</span>Release orders-api with <code>make deploy</code>. It runs the database migrations before the new code starts. Running <code>kubectl apply</code> alone skips that step.</p>
           </div>
-          <figcaption>Your session in Claude Code, with the Memvine plugin installed.</figcaption>
+          <figcaption>The reason matters when someone considers taking a shortcut.</figcaption>
         </figure>
       </section>
-
       <section class="step">
         <button type="button" aria-controls="kept">
-          <span class="name">Memory saved</span>
-          <span class="what">From that whole session Memvine keeps one thing: the lesson, with your own words as its source.</span>
+          <span class="name">Save the rule</span>
+          <span class="what">In your project, open Ask, choose Add and save the rule in your own words.</span>
         </button>
         <figure id="kept">
           <div class="screen">
-            <img src="how-kept.png" width="860" height="1194" alt="The Memvine console, a memory's page. The memory reads: Do not remove the legacy_total field in billing-api's invoices.py even though it looks like a duplicate of total_cents: iOS app versions before 4.2 still read it. Its status is active. Under Evidence is the line you said, with Claude Code, billing-api, you@example.com and the time.">
+            <img src="orders-add.png" width="1400" height="956" alt="The Add form with the release command and its reason, in search-only mode.">
           </div>
-          <figcaption>The memory's page in the Memvine console, half a minute after the session.</figcaption>
+          <figcaption>With a model connected, Memvine can also extract decisions from sessions.</figcaption>
         </figure>
       </section>
-
       <section class="step">
         <button type="button" aria-controls="used">
-          <span class="name">Memory recalled</span>
-          <span class="what">A teammate's agent, in a new session, is asked to remove the field. It already knows why not.</span>
+          <span class="name">Check what comes back</span>
+          <span class="what">Ask “How do we release orders-api?” The console shows the rule and the briefing an agent would receive.</span>
         </button>
         <figure id="used">
-          <div class="talk">
-            <p class="you"><span class="who">A teammate</span>The invoice response sends the total twice. Remove legacy_total from invoices.py, total_cents is enough.</p>
-            <p class="agent"><span class="who">Their agent</span>I haven't removed it yet, because your request conflicts with a note from earlier work on this repo.</p>
-            <p class="agent">Memvine's standing instruction for billing-api says to keep <code>legacy_total</code> in <code>invoices.py:19</code>. It looks like a duplicate of <code>total_cents</code>, but iOS app versions before 4.2 still read it. Removing it would crash those clients. …</p>
-            <p class="agent">You may know something that note doesn't, such as iOS 4.2 being the minimum supported version now. If so, I'll delete the line right away. …</p>
+          <div class="screen">
+            <img src="orders-recall.png" width="1400" height="1240" alt="Search returns the make deploy rule and explains why the migrations must run first.">
           </div>
-          <figcaption>A teammate's session, in their own copy of the repository. Nobody told this agent.</figcaption>
+          <figcaption>The same project returned the saved rule after a restart.</figcaption>
         </figure>
       </section>
-
       <section class="step">
         <button type="button" aria-controls="rechecked">
-          <span class="name">Memory rechecked</span>
-          <span class="what">Later, invoices.py changes. Memvine knows the memory is about that file, marks it as possibly outdated and tells agents to check the code.</span>
+          <span class="name">Share it with your team</span>
+          <span class="what">On a team server, choose which memories other people’s agents can use.</span>
         </button>
         <figure id="rechecked">
-          <div class="screen">
-            <img src="how-rechecked.png" width="860" height="1454" loading="lazy" alt="The same memory's page. Its status is now stale, and a notice reads: May be outdated. invoices.py changed since 24 Nov 2026. Agents see this warning with the memory. Confirm it if it still holds, or retire it. The evidence below it is unchanged.">
+          <div class="talk">
+            <p class="you"><span class="who">Shared</span>The selected rule and its supporting quote.</p>
+            <p class="agent"><span class="who">Private</span>The rest of your session stays in your personal project.</p>
           </div>
-          <figcaption>The same page after a commit changed invoices.py. One click confirms the memory or retires it.</figcaption>
+          <figcaption>Check the quote before sharing a memory.</figcaption>
         </figure>
       </section>
     </div>
     </div>
 
-    <p class="real">Every screen is from one run on 24 November 2026: Claude Code with the Memvine plugin, a Memvine server on a laptop and a sample repository. A “…” marks where a reply is shortened.</p>
+    <p class="real">These screens show a local console test with an example service. We saved the rule manually and checked retrieval without a model.</p>
 
     <div class="actions">
       <a class="button primary" href="/#start">Connect an agent</a>

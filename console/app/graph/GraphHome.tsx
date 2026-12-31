@@ -3,7 +3,7 @@ import { MessageCircleQuestion } from "lucide-react";
 import { AutoRefresh } from "@/components/client";
 import { EmptyProject, SetupSteps, type SetupStep } from "@/components/EmptyProject";
 import { ButtonLink, Card, CardHeader, timeAgo } from "@/components/ui";
-import { currentProject, getGraph, listEpisodes, listKeys, listRequests } from "@/lib/api";
+import { currentProject, getGraph, listEpisodes, listKeys, listRequests, modelState } from "@/lib/api";
 import { weekAgo } from "@/lib/graph";
 import { SAMPLE_PREFIX } from "@/lib/sample-data";
 import { GraphView } from "./GraphView";
@@ -13,12 +13,13 @@ import { parseGraphParams } from "./params";
 export async function GraphHome({ search, base }: { search: Record<string, string | undefined>; base: string }) {
   const params = parseGraphParams(search);
   const project = await currentProject();
-  const [graph, episodes, keys, requests] = await Promise.all([
+  const [graph, episodes, keys, requests, model] = await Promise.all([
     // "Everything" asks the server for every thread, not only the open work it starts from.
     getGraph(project.slug, { since: weekAgo(), all: params.view === "all" }),
     listEpisodes(project.slug),
     listKeys(project.slug),
     listRequests(project.slug),
+    modelState(),
   ]);
 
   const facts = graph.nodes.filter((n) => n.type === "fact");
@@ -60,7 +61,7 @@ export async function GraphHome({ search, base }: { search: Record<string, strin
       </header>
 
       {facts.length === 0 ? (
-        <EmptyProject connect={connect} tending={tending} />
+        <EmptyProject connect={connect} tending={tending} model={model} />
       ) : (
         <>
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">

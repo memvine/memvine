@@ -6,9 +6,14 @@ to extraction, reconciliation or recall. Uses the real model; never runs in CI.
 It starts a throwaway API server (from --server-dir, default this checkout's server/) on its own
 database, then:
   1. keep/drop cases: what extraction admits (benchmark/knowledge/cases.py)
+  1a. what an agent saves itself (MCP memory_remember) is judged by the same rules: logs of its work
+     are refused, a rule inside one is stored alone (STUDY_SAVES and AGENT_SAVES in cases.py), and through the server
+     a refused log leaves nothing behind and a stored rule waits for review as the agent's
   1b. private drop cases: memories people forgot or marked wrong, exported with
      `memvine-server feedback-export` into ~/.memvine/eval/drop-cases.jsonl (MEMVINE_DROP_CASES);
      extraction over each source excerpt must not yield the forgotten statement again
+  1c. what may replace an older memory: a changed value does, a second fact about the same project
+     does not (REPLACE_CASES in cases.py)
   2. the October test: three facts become the right memories, each is recalled first, an
      unrelated question abstains and so does one about the project that memory cannot answer, a
      re-send changes nothing, a contradiction supersedes
@@ -38,6 +43,7 @@ import os
 import secrets
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -51,6 +57,7 @@ ROOT = HERE.parents[1]
 ADMIN_DSN = os.environ.get("MEMVINE_CHECK_ADMIN_URL", "postgresql://memvine:memvine@localhost:5433/memvine")
 DB = os.environ.get("MEMVINE_CHECK_DB", "memvine_check")  # parallel runs: one each
 PORT = int(os.environ.get("MEMVINE_CHECK_PORT", "8411"))
+SERVER_LOG = HERE / ("check-server.log" if DB == "memvine_check" else f"check-server-{DB}.log")
 BRIEFING_CEILING = int(os.environ.get("MEMVINE_CHECK_TOKENS", "300"))  # tokens for a one-fact question
 # How long a recall waits for the fast model's pick, in seconds. The server's own wait is 3, after
 # which similarity decides alone; the Claude CLI takes longer than that to start, so with 3 no recall
@@ -100,9 +107,11 @@ def start_server(server_dir: Path, dsn: str, mgmt: str, gate_wait: str | None = 
            "MEMVINE_WORKER_ENABLED": "true"}
     if gate_wait:
         env["MEMVINE_RECALL_GATE_TIMEOUT"] = gate_wait
-    # -c puts the working directory first on sys.path, so --server-dir's code is the code tested.
+    # --server-dir's code is the code tested, from an empty folder: the Claude CLI reads the CLAUDE.md
+    # of the folder it starts in, and this repository's own changed what the model picked and replaced.
+    env["PYTHONPATH"] = str(server_dir.resolve())
     proc = subprocess.Popen([sys.executable, "-c", f"import uvicorn; uvicorn.run('memvine_server.main:app', host='127.0.0.1', port={PORT}, log_level='warning')"],
-                            cwd=server_dir, env=env, stdout=subprocess.DEVNULL, stderr=open(HERE / "check-server.log", "w"))
+                            cwd=tempfile.mkdtemp(prefix="memvine-check-"), env=env, stdout=subprocess.DEVNULL, stderr=open(SERVER_LOG, "w"))
     for _ in range(60):
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=2)
@@ -110,7 +119,7 @@ def start_server(server_dir: Path, dsn: str, mgmt: str, gate_wait: str | None = 
         except Exception:  # noqa: BLE001
             time.sleep(1)
     proc.kill()
-    raise SystemExit(f"server did not start; see {HERE / 'check-server.log'}")
+    raise SystemExit(f"server did not start; see {SERVER_LOG}")
 
 
 def wait_synthesized(key: str, timeout: int = 900) -> list:
@@ -217,11 +226,19 @@ def main() -> int:
     if not args.skip_cases:
         sys.path.insert(0, str(args.server_dir))
         sys.path.insert(0, str(ROOT / "benchmark" / "knowledge"))
-        from cases import run_cases
+        from cases import run_agent_saves, run_cases, run_replacements
 
         print("== 1. keep/drop cases", flush=True)
         for name, ok, items in asyncio.run(run_cases()):
             check(f"case {name}", ok, "; ".join(items)[:120] if items else "kept nothing")
+
+        print("== 1a. what an agent saves itself", flush=True)
+        for name, ok, lines in asyncio.run(run_agent_saves()):
+            check(name, ok, lines[0][:120])
+
+        print("== 1c. a newer memory replaces an older one only when both cannot be true", flush=True)
+        for name, ok, newer in asyncio.run(run_replacements()):
+            check(name[:90], ok, newer[:90])
 
         from cases import DROP_CASES, run_private_cases
 
@@ -247,6 +264,8 @@ def main() -> int:
         server[0] = start_server(args.server_dir, dsn, mgmt, gate_wait=None)
 
     try:
+        if not args.skip_cases:
+            agent_saves_section(mgmt)
         if not args.consolidation_only:
             october(args, mgmt, as_in_production)
         if args.consolidation:
@@ -259,6 +278,34 @@ def main() -> int:
     failed = [n for n, ok, _ in results if not ok]
     print(f"\n{len(results) - len(failed)}/{len(results)} passed" + (f"; FAILED: {', '.join(failed)}" if failed else ""))
     return 1 if failed else 0
+
+
+def remember(key: str, statement: str) -> str:
+    """What the MCP tool answers an agent that saves `statement`."""
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}/mcp/", method="POST", data=json.dumps({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {"name": "memory_remember", "arguments": {"statement": statement}}}).encode())
+    for name, value in (("Authorization", f"Bearer {key}"), ("Content-Type", "application/json"),
+                        ("Accept", "application/json, text/event-stream")):
+        req.add_header(name, value)
+    with urllib.request.urlopen(req, timeout=120) as r:
+        return json.loads(r.read())["result"]["content"][0]["text"]
+
+
+def agent_saves_section(mgmt: str) -> None:
+    from cases import AGENT_SAVES, STUDY_SAVES
+
+    print("== 1a. through the server", flush=True)
+    call("POST", "/v1/projects", mgmt, {"name": "saves", "slug": "saves", "description": "muse: a web app and how it is deployed"})
+    key = call("POST", "/v1/projects/saves/keys", mgmt, {"name": "check"})["key"]
+    texts = {name: text for name, text, _, _ in STUDY_SAVES + AGENT_SAVES}
+    answer = remember(key, texts["drop: log, a draft's results"])
+    check("an agent's log is refused, with a reason", answer.startswith("Not stored: ") and len(answer) > 20, answer[:120])
+    check("a refused log leaves nothing behind", not call("GET", "/v1/memories", key) and not call("GET", "/v1/episodes", key))
+    answer = remember(key, texts["keep: a standing rule"])
+    mems = call("GET", "/v1/memories", key) or []
+    check("an agent's rule is stored as the agent's, for review",
+          len(mems) == 1 and mems[0]["origin"] == "agent" and mems[0]["review"] == "new" and mems[0]["standing"], answer[:120])
 
 
 def october(args, mgmt: str, as_in_production) -> None:

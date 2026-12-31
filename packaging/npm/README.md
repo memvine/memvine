@@ -22,6 +22,12 @@ The first run also keeps a copy of the CLI in `~/.memvine/local/app/<version>/cl
 ran it from, is emptied without notice). Only the install in the usual folder takes the name; a
 file of that name it did not write is left alone; `MEMVINE_NO_COMMAND=1` skips it.
 
+The three ports (database 54329, server 8400, console 3000) are checked before anything is made. One
+that another program has is replaced by the next free one, and the choice is kept in
+`~/.memvine/local/ports.json`. `MEMVINE_PG_PORT`, `MEMVINE_API_PORT` and `MEMVINE_CONSOLE_PORT` choose
+one by name; a named port that is taken stops the run instead of moving. So does the server's port
+once the workspace exists, because agents keep its address: move it with `npx memvine connect --replace`.
+
 Nobody pastes a key. The keys setup makes are kept in `~/.memvine/local/setup.json` (mode 600) and
 never printed. To open the console the CLI writes a one-use code beside it (`signin.json`, good
 for ten minutes) and opens `/local-signin?code=...`; the console, started with
@@ -47,8 +53,10 @@ packaging/npm/runtime/build.sh linux-arm64   # in Docker
 packaging/npm/runtime/build.sh linux-x64     # in Docker (emulated on Apple silicon: slow)
 ```
 
-The runtimes land in `packaging/npm/out/`. All five packages carry the version in
-`memvine/package.json`; bump it there (and in `optionalDependencies`) before building a release.
+The runtimes land in `packaging/npm/out/`. The CLI can reuse an existing runtime release.
+For a CLI-only release keep the four runtime pins unchanged. Check that each pinned version
+exists on npm. For a new runtime, set `VERSION` when building and update the four pins in
+`memvine/package.json` to that version.
 
 The packages are public and a published version cannot be taken back, so nothing in one may name
 the machine that built it. Next.js writes the absolute path of the folder it builds in all through
@@ -58,6 +66,13 @@ package holds the builder's home folder, the repository's folder, the user name 
 
 Linux runtimes are built on Ubuntu 22.04, so they need glibc 2.35 or later. Mac runtimes target
 macOS 13 and later.
+
+## Experimental Codex model
+
+For an isolated development install, sign in to Codex with ChatGPT, then run
+`MEMVINE_EXPERIMENTAL_CODEX=1 memvine model` and pick 6. This selects the model that
+processes sessions on this server. It is separate from connecting the Codex plugin.
+Session text and queued work go to OpenAI under your account. Switch back with `memvine model`.
 
 ## Testing without publishing
 
@@ -70,13 +85,21 @@ name the version.
 
 ## Publishing
 
-Only the maintainer publishes, by hand. Runtimes first, then `memvine`, so its optional
-dependencies exist when people install it:
+Only the maintainer publishes, by hand. If the four pinned runtimes are already on npm,
+publish only the exact CLI tarball that passed the local installation test. If a runtime
+changed, check and publish the new runtimes first.
+
+From the repository root, prepare and inspect the CLI without publishing it.
 
 ```bash
-packaging/npm/check-clean.sh packaging/npm/memvine packaging/npm/out/memvine-runtime-*
-for p in packaging/npm/out/memvine-runtime-*; do (cd "$p" && npm publish); done
-cd packaging/npm/memvine && npm publish
+packaging/npm/build.sh
+(cd packaging/npm/memvine && npm pack)
+version=$(node -p "require('./packaging/npm/memvine/package.json').version")
+npm publish --dry-run "./packaging/npm/memvine/memvine-$version.tgz"
 ```
+
+Install that tarball with npm in an empty test
+directory and run its local binary with an isolated home. Keep the tested archive and
+its SHA-256 checksum for the maintainer.
 
 `memvine` 0.3 and earlier on npm are the old git-native CLI (`legacy/cli`); 0.4 replaces it.

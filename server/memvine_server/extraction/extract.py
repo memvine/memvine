@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from .llm import LLM
-from .prompts import CONVERSATION_SYSTEM, KNOWLEDGE_SYSTEM, conversation_user, knowledge_user
+from .prompts import AGENT_SAVE_BLOCK, CONVERSATION_SYSTEM, KNOWLEDGE_SYSTEM, conversation_user, knowledge_user
 
 KINDS = {"semantic", "episodic", "procedural", "prospective", "preference"}
 ASSERTIONS = {"observed", "stated", "claimed", "inferred"}
@@ -52,6 +52,7 @@ class ExtractionResult:
     dropped_no_quote: int = 0
     dropped_invalid: int = 0
     dropped_gate: int = 0  # progress events and status snapshots the knowledge gate refused
+    refused: str | None = None  # an agent's save (extract_agent_save): why nothing was kept
     raw: str = ""
     notes: list[str] = field(default_factory=list)
 
@@ -329,6 +330,20 @@ async def extract_knowledge(llm: LLM, *, label: str, occurred_at: datetime, cont
                              max_tokens=8192)
     return knowledge_from(raw, content, categories)
 
+
+async def extract_agent_save(llm: LLM, *, occurred_at: datetime, content: str, project: str, instructions: str | None = None,
+                             categories: list[tuple[str, str, str]] | None = None) -> ExtractionResult:
+    """What is worth keeping of a text an agent asked to store (agent_saves.py): the rules and the gate
+    of extract_knowledge, at most one item, and `refused` saying why when there is none."""
+    user = knowledge_user("saved by an agent", occurred_at.isoformat(), content, project, [],
+                          instructions=instructions, categories=categories)
+    raw = await llm.complete(KNOWLEDGE_SYSTEM, f"{user}\n\n{AGENT_SAVE_BLOCK}", max_tokens=2048)
+    data = parse_json(raw)
+    result = knowledge_from(data, content, categories)
+    result.items = result.items[:1]
+    if not result.items and isinstance(data, dict) and isinstance(data.get("refused"), str):
+        result.refused = " ".join(data["refused"].split())[:200].rstrip(".")
+    return result
 
 
 # ------------------------------------------------------------------ conversation mode

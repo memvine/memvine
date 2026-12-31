@@ -61,6 +61,7 @@ export function MemoryFacts({ m, thread }: { m: MemoryItem; thread?: ThreadSumma
           ) : <Mono>{m.threadId}</Mono>}
         </KeyValue>
       )}
+      {m.origin === "agent" && <KeyValue label="Saved by">An agent, on its own</KeyValue>}
       <KeyValue label="Source type"><AssertionBadge assertion={m.assertion} /></KeyValue>
       <KeyValue label="Kind"><Badge tone="outline">{m.kind}</Badge></KeyValue>
       <KeyValue label="Confidence">{m.confidence}</KeyValue>

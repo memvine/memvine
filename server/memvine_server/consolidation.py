@@ -48,7 +48,7 @@ from .extraction.prompts import (
     consolidate_bar_user,
     consolidate_pairs_user,
 )
-from .reconcile import NEAR_DUPLICATE_SIMILARITY, SIMILAR_WITHOUT_SUBJECT, same_values
+from .reconcile import NEAR_DUPLICATE_SIMILARITY, SIMILAR_WITHOUT_SUBJECT, replaces, same_values
 
 log = logging.getLogger("memvine.consolidation")
 
@@ -270,7 +270,11 @@ async def _pairs(run: _Run) -> None:
                 await _flag(run, newer, "possible_duplicate", "May say the same as another memory of a different kind or category.", older["id"])
                 await _judged(run, p, "flagged_duplicate")
         elif relation == "update":
-            await _supersede_or_flag(run, p)
+            confirmed = await replaces(run.llm, older["statement"], older["recorded_at"], newer["statement"], newer["recorded_at"])
+            if confirmed:
+                await _supersede_or_flag(run, p)
+            elif confirmed is not None:  # no answer: asked again next run
+                await _judged(run, p, "different")
         elif relation == "contradiction":
             await _contradiction(run, p)
         elif relation == "unsure":
@@ -440,7 +444,7 @@ async def _bar(run: _Run) -> None:
         SELECT m.id, m.statement, m.category, m.why,
                (SELECT v.quote FROM evidence v WHERE v.memory_id = m.id ORDER BY v.episode_id LIMIT 1) AS quote
         FROM memory_items m
-        WHERE m.project_id = %s AND {ELIGIBLE} AND m.origin = 'synthesis' AND m.review = 'new'
+        WHERE m.project_id = %s AND {ELIGIBLE} AND m.origin IN ('synthesis', 'agent') AND m.review = 'new'
           AND (m.category = 'fact' OR NOT (m.category = ANY(%s))
                OR (m.created_at < now() - make_interval(days => %s) AND m.last_recalled_at IS NULL))
           AND NOT EXISTS (SELECT 1 FROM consolidation_judgements j WHERE j.memory_id = m.id AND j.other_id = m.id AND j.step = 'bar')

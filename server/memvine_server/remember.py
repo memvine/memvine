@@ -1,6 +1,6 @@
 """Storing one fact directly, without extraction: the REST `POST /v1/memories` route and the MCP
-`memory_remember` tool. The statement is kept as its own source episode (so it has evidence and
-can be deleted like any source) and reconciled against what is already known.
+`memory_remember` tool (agent_saves.py judges what an agent sends first). The statement is kept as
+its own source episode (so it has evidence and can be deleted like any source) and reconciled against what is already known.
 
 With `supersedes`, a person has said this replaces a specific fact ("Wrong: what is true
 instead?"): no judge is asked, the new item supersedes that one and takes over its kind,
@@ -56,11 +56,16 @@ async def remember(conn, llm: LLM, embedder: Embedder, project_id: UUID, *, stat
                    assertion: str, audience: str = "project", source: str = "api", standing: bool | None = None,
                    category: str | None = None, why: str | None = None, supersedes: UUID | None = None,
                    readable: list[str] | None = None, given: set[str] | None = None, actor: str = events.SYSTEM,
-                   said_by: str | None = None, said_at: datetime | None = None, quote: str | None = None) -> Decision:
+                   said_by: str | None = None, said_at: datetime | None = None, quote: str | None = None,
+                   origin: str = "person", valid_until: datetime | None = None, source_text: str | None = None,
+                   source_quote: str | None = None, charge: bool = True) -> Decision:
     """`actor`: who said it, for the memory's history (events.actor_of). `given`: the fields the
     caller set explicitly (None: all of them); with `supersedes`, the
     others come from the replaced fact. `readable`: the audiences the caller may read, for
-    checking `supersedes` (None: any)."""
+    checking `supersedes` (None: any). `origin`: 'person', whose memory is kept from the start, or
+    'agent', whose memory waits for review as synthesis's does. `source_text` and `source_quote`: the
+    words the statement was drawn from, when it is not itself what was said. `charge`: False when the
+    caller already charged for the text."""
     statement = statement.strip()
     old = await superseded_target(conn, project_id, supersedes, readable) if supersedes else None
     if old is not None:
@@ -82,14 +87,16 @@ async def remember(conn, llm: LLM, embedder: Embedder, project_id: UUID, *, stat
         source = "shared"
     said_at = min(said_at, now) if said_at else None  # a date in the future is a clock that is wrong
     episode_id = f"{source}:{uuid4().hex[:12]}"
-    await charge_ingest(conn, project_id, "ingest", len(statement) + len(quote or ""))
+    if charge:
+        await charge_ingest(conn, project_id, "ingest", len(statement) + len(quote or ""))
     cand = Candidate(
         statement=statement, kind=kind, subjects=[normalize_subject(s) for s in subjects if s.strip()][:3],
-        assertion=assertion, confidence="medium", valid_from=said_at, quote=quote or statement[:200],
+        assertion=assertion, confidence="medium", valid_from=said_at, valid_until=valid_until,
+        quote=quote or source_quote or statement[:200],
         standing=is_standing(standing, kind, statement), category=category, why=why,
     )
     await ingest_episode(conn, project_id, EpisodeIn(
-        id=episode_id, content=quote or statement, timestamp=said_at or now, identity=said_by,
+        id=episode_id, content=quote or source_text or statement, timestamp=said_at or now, identity=said_by,
         label=f"shared by {said_by}" if shared and said_by else "shared" if shared else f"remembered via {source}",
         metadata={"source": source}, audience=audience,
     ))
@@ -98,27 +105,31 @@ async def remember(conn, llm: LLM, embedder: Embedder, project_id: UUID, *, stat
     if old is None:
         decision = await reconcile(conn, llm, embedder, project_id, cand, recorded_at=now, episode_id=episode_id, audience=audience,
                                    actor=actor)
-        # A person said it: the item is theirs and kept (a restatement keeps the item it merged into).
-        await conn.execute(
-            "UPDATE memory_items SET review = 'kept', origin = CASE WHEN %s THEN 'person' ELSE origin END WHERE id = %s",
-            (decision.relation != "same", decision.memory_id))
+        if origin == "person":
+            # A person said it: the item is theirs and kept (a restatement keeps the item it merged into).
+            await conn.execute(
+                "UPDATE memory_items SET review = 'kept', origin = CASE WHEN %s THEN 'person' ELSE origin END WHERE id = %s",
+                (decision.relation != "same", decision.memory_id))
+        elif decision.relation != "same":  # an agent repeating a memory changes neither whose it is nor its review
+            await conn.execute("UPDATE memory_items SET origin = %s WHERE id = %s", (origin, decision.memory_id))
         return decision
     decision = await _supersede(conn, embedder, project_id, cand, old, recorded_at=now, episode_id=episode_id, audience=audience,
-                                actor=actor)
+                                actor=actor, origin=origin)
     # "Wrong": when synthesis made the replaced fact, that is feedback for extraction.
     await record_wrong(conn, project_id, old["id"], statement)
     return decision
 
 
 async def _supersede(conn, embedder: Embedder, project_id: UUID, cand: Candidate, old, *, recorded_at: datetime,
-                     episode_id: str, audience: str, actor: str) -> Decision:
+                     episode_id: str, audience: str, actor: str, origin: str = "person") -> Decision:
     """Reconcile's `update`, decided by the person instead of the judge: the new item supersedes the
     old one, which keeps its history (status superseded, superseded_by, valid_to). A person's own
     correction carries high confidence, and stays in the old fact's thread and scope."""
     cand.confidence = "high"
     embedding = (await embedder.embed([cand.statement]))[0]
     new_id = await insert_item(conn, project_id, cand, embedding, recorded_at=recorded_at, episode_id=episode_id,
-                               supersedes=old["id"], audience=audience, origin="person", review="kept")
+                               supersedes=old["id"], audience=audience, origin=origin,
+                               review="kept" if origin == "person" else "new")
     await conn.execute("UPDATE memory_items SET thread_id = %s, scope = %s WHERE id = %s",
                        (old["thread_id"], old["scope"], new_id))
     await conn.execute(

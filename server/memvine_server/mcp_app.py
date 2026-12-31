@@ -8,7 +8,8 @@ context variable.
 Tools:
   memory_recall(query, budget, as_of, include_history, include)  what the project remembers, as a briefing;
                                                          include={"related": true} adds each fact's edges
-  memory_remember(statement, kind, subjects, assertion, supersedes)  store one fact now, reconciled like any
+  memory_remember(statement, kind, subjects, assertion, supersedes)  store one lasting fact, judged by the rules
+                                                         sessions are (agent_saves.py) and reconciled like any
                                                          other, or replacing the memory `supersedes` names
   memory_session_brief(session_id, budget)               a live session's state plus relevant history
   memory_forget(memory_id)                               retire one memory; an older fact it replaced is current again
@@ -23,6 +24,7 @@ from uuid import UUID
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 
+from . import agent_saves
 from . import sessions as session_ops
 from .access import audiences_for
 from .auth import PROJECT_PREFIX, hash_key, user_agent
@@ -31,7 +33,7 @@ from .db import request_project
 from .models import RecallInclude, RecallRequest
 from .recall import recall as run_recall
 from .redaction import redact
-from .remember import SupersedeError, remember
+from .remember import SupersedeError
 from .review import forget
 
 _project: ContextVar[UUID | None] = ContextVar("memvine_project", default=None)
@@ -89,7 +91,7 @@ async def memory_recall(query: str, budget: int = 2000, as_of: str | None = None
     return result.briefing + "\n" + "\n".join(lines)
 
 
-@server.tool(description="Store one fact in this project's memory now, in one self-contained sentence with names and absolute dates. It is reconciled against what is already known: a changed value supersedes the old one. When the person says a specific memory is wrong, pass its id as supersedes: the new fact replaces it directly and keeps its subjects, category and thread.")
+@server.tool(description="Store one lasting fact in this project's memory, in one self-contained sentence with names and absolute dates: a decision and its reason, a standing rule, a trap, a preference, or a fact the code cannot show. Save it only if an agent on a different task would act differently because of it. Never save a log (progress, results, scores, versions, file locations, what was finished or reviewed): that belongs in the project's files. What does not pass is not stored, and the answer says why. It is reconciled against what is already known: a changed value supersedes the old one. When the person says a specific memory is wrong, pass its id as supersedes: the new fact replaces it directly and keeps its subjects, category and thread.")
 async def memory_remember(statement: str, kind: str | None = None, subjects: list[str] | None = None, assertion: str = "stated",
                           supersedes: str | None = None) -> str:
     project = current_project()
@@ -106,15 +108,16 @@ async def memory_remember(statement: str, kind: str | None = None, subjects: lis
         return "kind must be one of semantic, episodic, procedural, prospective, preference"
     if assertion not in {"observed", "stated", "claimed", "inferred"}:
         return "assertion must be one of observed, stated, claimed, inferred"
-    async with _runtime["pool"].connection() as conn, conn.transaction():
-        try:
-            decision = await remember(conn, _runtime["llm"], _runtime["embedder"], project, statement=statement, kind=kind,
-                                      subjects=subjects or [], assertion=assertion, source="mcp", supersedes=replaces,
-                                      readable=["project"], given=given, actor=_actor.get())
-        except CapReached as exc:
-            return f"Not stored: this project's monthly credit cap is reached ({exc.used} of {exc.cap})."
-        except SupersedeError as exc:
-            return f"Not stored: {exc.message}."
+    try:
+        decision = await agent_saves.save(_runtime["pool"], _runtime["llm"], _runtime["embedder"], project, statement=statement,
+                                          kind=kind, subjects=subjects or [], assertion=assertion, supersedes=replaces,
+                                          given=given, actor=_actor.get())
+    except agent_saves.Refused as exc:
+        return f"Not stored: {exc}."
+    except CapReached as exc:
+        return f"Not stored: this project's monthly credit cap is reached ({exc.used} of {exc.cap})."
+    except SupersedeError as exc:
+        return f"Not stored: {exc.message}."
     return json.dumps({"stored": str(decision.memory_id), "relation": decision.relation, "related": str(decision.related_id) if decision.related_id else None})
 
 

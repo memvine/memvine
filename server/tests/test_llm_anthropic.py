@@ -3,7 +3,9 @@ thinking, which counts toward the same limit, gets room of its own."""
 from types import SimpleNamespace
 
 import pytest
+from conftest import needs_db
 
+from memvine_server.config import settings
 from memvine_server.extraction.llm import AnthropicLLM, LLMError, LLMNotConfigured
 
 
@@ -80,3 +82,29 @@ def test_a_bracketed_ipv6_address_in_no_proxy_does_not_stop_a_client_being_made(
     import os
     assert os.environ["NO_PROXY"] == "localhost,::1,.northwind.example"
     httpx.AsyncClient()
+
+
+@needs_db
+@pytest.mark.asyncio
+async def test_a_server_without_a_model_says_so_everywhere_a_person_looks(client, monkeypatch):
+    from memvine_server.main import app
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
+    monkeypatch.setattr(settings, "model_step", "choose one with npx memvine model")
+    admin = {"Authorization": "Bearer mv_mk_test"}
+    assert (await client.get("/v1/org", headers=admin)).json()["model"] == {"ready": True, "step": None}
+    before, app.state.llm = app.state.llm, AnthropicLLM("claude-test")
+    try:
+        assert (await client.get("/v1/org", headers=admin)).json()["model"] == {
+            "ready": False, "step": "choose one with npx memvine model"}
+        # A memory a person writes needs no model, and neither does finding it.
+        for text in ("We deploy orders-api with make deploy.", "The orders-api staging host is stage-2."):
+            assert (await client.post("/v1/memories", json={"statement": text})).status_code == 201
+        asked = (await client.post("/v1/ask", json={"query": "How do we deploy orders-api?"})).json()
+        assert asked["reason"] == "no_model" and asked["recall"]["items"]
+        pasted = (await client.post("/v1/ingest", json={"instant": True, "items": [
+            {"id": "p1", "content": "User: we moved the launch to Tuesday.", "timestamp": "2026-10-20T10:00:00Z"}]})).json()["instant"]
+        assert pasted["status"] == "queued" and "npx memvine model" in pasted["reason"]
+    finally:
+        app.state.llm = before

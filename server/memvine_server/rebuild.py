@@ -28,7 +28,7 @@ SELECT e.id, e.occurred_at,
                  SELECT 1 FROM evidence v JOIN memory_items m ON m.id = v.memory_id
                  WHERE v.project_id = e.project_id AND v.episode_id = e.id
                    AND (m.review = 'kept' OR coalesce(m.origin, 'synthesis') <> 'synthesis' OR m.forgotten_at IS NOT NULL
-                        OR EXISTS (SELECT 1 FROM memory_items c WHERE c.id = m.superseded_by AND c.origin = 'person')))
+                        OR EXISTS (SELECT 1 FROM memory_items c WHERE c.id = m.superseded_by AND c.origin IN ('person', 'agent'))))
                  THEN 'held'
             WHEN EXISTS (SELECT 1 FROM jobs j WHERE j.project_id = e.project_id AND j.episode_id = e.id
                          AND j.kind = 'extract' AND j.status IN ('queued', 'running')) THEN 'waiting'

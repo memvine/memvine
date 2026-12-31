@@ -51,7 +51,7 @@ from .auth import (
 from .config import settings
 from .db import open_pool
 from .embeddings import make_embedder
-from .extraction.llm import LLMError, make_llm
+from .extraction.llm import LLMError, is_configured, make_llm, model_step
 from .models import (
     BUILTIN_CATEGORIES,
     MAX_PROJECT_CATEGORIES,
@@ -1353,9 +1353,12 @@ async def revoke_key(slug: str, key_id: UUID, request: Request, admin: Admin = D
 @app.get("/v1/org")
 async def current_org(request: Request, admin: Admin = Depends(require_management)):
     """Who is calling: a signed-in person (with their role and organizations), an organization key,
-    or the operator."""
+    or the operator. `model`: whether the server has a model to learn and answer with, and how to give
+    it one when it has not."""
+    ready = is_configured(getattr(request.app.state, "llm", None))
+    model = {"ready": ready, "step": None if ready else model_step()}
     if admin.is_operator:
-        return {"operator": True, "org": None, "user": None, "role": "owner", "orgs": []}
+        return {"operator": True, "org": None, "user": None, "role": "owner", "orgs": [], "model": model}
     async with request.app.state.pool.connection() as conn:
         org = await (await conn.execute("SELECT id, slug, name, created_at FROM organizations WHERE id = %s", (admin.org_id,))).fetchone()
         user = orgs = None
@@ -1364,7 +1367,7 @@ async def current_org(request: Request, admin: Admin = Depends(require_managemen
             orgs = await (await conn.execute(
                 "SELECT o.slug, o.name, m.role FROM memberships m JOIN organizations o ON o.id = m.org_id "
                 "WHERE m.user_id = %s ORDER BY m.created_at", (admin.user_id,))).fetchall()
-    return {"operator": False, "org": org, "user": user, "role": admin.role, "orgs": orgs or []}
+    return {"operator": False, "org": org, "user": user, "role": admin.role, "orgs": orgs or [], "model": model}
 
 
 @app.post("/v1/orgs", status_code=201)

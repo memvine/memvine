@@ -41,7 +41,7 @@
         "name": "Memvine",
         "url": "https://www.memvine.dev/",
         "applicationCategory": "DeveloperApplication",
-        "operatingSystem": "macOS, Linux, Windows",
+        "operatingSystem": "macOS, Linux",
         "license": "https://opensource.org/licenses/MIT",
         "description": "Open-source memory for AI agents. Memvine keeps what stays true from each agent session, shares it with the team, and briefs the next session. Works with Claude Code, Codex, any MCP client, and TypeScript and Python libraries.",
         "publisher": { "@id": "https://www.memvine.dev/#organization" }
@@ -54,7 +54,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="new.css?v=6">
+  <link rel="stylesheet" href="new.css?v=7">
 </head>
 <body>
   <header class="top">
@@ -153,11 +153,11 @@
     </section>
 
     <section class="problem" aria-labelledby="problem-title">
-      <h2 id="problem-title">Every session starts from zero.</h2>
+      <h2 id="problem-title">What one session learns, the next one does not know.</h2>
       <ul>
         <li>
           <h3>You explain the same things again</h3>
-          <p>How this service is deployed. Which field must not be removed. The agent heard it yesterday and does not know it today.</p>
+          <p>How this service is deployed. Why nobody runs kubectl by hand. The agent heard it yesterday and does not know it today.</p>
         </li>
         <li>
           <h3>Decisions disappear with the session</h3>
@@ -213,6 +213,8 @@
             <code><span class="prompt" aria-hidden="true">$</span> npx memvine</code>
             <button type="button" data-copy="npx memvine" data-copied="Copied">Copy</button>
           </div>
+          <p>Needs Node 18 or later, on macOS 13+ or Linux. The first run takes a minute or two and about 800 MB of disk.</p>
+          <p>It asks which model should read your sessions: your Claude subscription, or an Anthropic, OpenAI or OpenRouter key. What it reads is sent to that model; everything else stays on your machine. You can try it without one.</p>
         </li>
         <li>
           <h3>For a team</h3>

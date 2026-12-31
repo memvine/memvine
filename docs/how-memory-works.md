@@ -1,11 +1,8 @@
 # How Memvine memory works
 
-AI coding agents forget everything when a session ends. Tell one agent on Monday that a field which
-looks like a duplicate has to stay, and on Tuesday another agent removes it. Memvine closes that
-gap: it listens to your agents' sessions, keeps the few things worth remembering, and briefs every
-later session with them, yours and your teammates'.
-
-![One lesson followed through a real run: a conversation, the memory Memvine saved from it with its source, a teammate's agent recalling it, and the memory marked as possibly outdated after the code changed.](images/memvine-run.png)
+Memvine connects coding sessions across Claude Code, Codex and other agents.
+It looks for decisions, constraints and preferences that could matter on a later task.
+Check a memory against its source in the console, then decide what to share.
 
 This page explains the idea in plain terms. Every API call, setting and limit is in the
 [reference](memory-reference.md).
@@ -26,7 +23,7 @@ This page explains the idea in plain terms. Every API call, setting and limit is
 A memory is one short statement, with where it came from:
 
 > **Retries cap at 3: the broker rate-limits us above that.**
-> rule · said by Priya, 3 Oct · "retries cap at 3, the broker throttles us above that" · tied to `src/queue.py`
+> rule · said by a teammate, 3 Oct · "retries cap at 3, the broker throttles us above that" · tied to `src/queue.py`
 
 Every memory has a kind, a date, who said it, and the exact words it came from. If those words
 can't be found in the session, the memory is thrown away, so Memvine can't cite something nobody
@@ -36,9 +33,9 @@ said.
 | --- | --- |
 | Decision | "Launch is 12 Nov." |
 | Rule | "Refunds over $500 need a human approver." |
-| Gotcha | "`legacy_total` looks like a duplicate, but the old iOS app still reads it." |
+| Gotcha | "`kubectl apply` looks like it works, but it skips the database migrations." |
 | Fact | "Staging runs Postgres 16." |
-| Preference | "Priya prefers async review over meetings." |
+| Preference | "The team lead prefers async review over meetings." |
 
 A rule can be **standing** ("Never deploy on Fridays"). Standing rules go into every briefing,
 whatever the task.

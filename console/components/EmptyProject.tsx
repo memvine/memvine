@@ -3,6 +3,8 @@
 // agent (key, install, backfill) and the sample-data offer (docs/memory-graph-plan.md, workstream 3).
 import Link from "next/link";
 import { ArrowRight, Check, Plug } from "lucide-react";
+import type { ModelState } from "@/lib/types";
+import { NoModelNotice, WriteMemory } from "./NoModel";
 import { PasteBox } from "./PasteBox";
 import { LoadSampleButton } from "./SampleData";
 import { button, Card, CardHeader, cx } from "./ui";
@@ -32,15 +34,15 @@ export function SetupSteps({ steps }: { steps: SetupStep[] }) {
   );
 }
 
-export function EmptyProject({ connect, tending }: { connect: SetupStep[]; tending: number }) {
+export function EmptyProject({ connect, tending, model }: { connect: SetupStep[]; tending: number; model: ModelState }) {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      {tending > 0 && (
+      {tending > 0 && model.ready && (
         <p className="rounded-lg border border-border bg-surface px-4 py-2.5 text-[13px] text-text-2">
           Memory is tending {tending} source{tending === 1 ? "" : "s"}; their facts appear here when it is done.
         </p>
       )}
-      <PasteBox mode="first-run" />
+      {model.ready ? <PasteBox mode="first-run" /> : <><NoModelNotice step={model.step} /><WriteMemory /></>}
       <div className="grid gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card>
           <CardHeader icon={Plug} title="Connect your agent" description="So memory grows from real sessions, not only what you paste."

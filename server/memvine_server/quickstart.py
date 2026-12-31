@@ -107,7 +107,7 @@ def model_ready() -> bool:
     if backend == "openai":
         # A model server on your own machine (Ollama) takes no key; its address is enough.
         return bool(settings.llm_api_key or os.environ.get("OPENAI_API_KEY") or settings.llm_base_url)
-    return backend == "claude-cli"
+    return backend in {"claude-cli", "codex-cli"}
 
 
 DOCKER_MODEL_STEP = "put ANTHROPIC_API_KEY in deploy/.env and run `docker compose up -d` in deploy/"

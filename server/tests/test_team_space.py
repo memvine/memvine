@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from conftest import needs_db
@@ -58,7 +59,7 @@ async def test_a_team_space_refuses_conversation_and_takes_shared_memories(clien
     assert shared.status_code == 201, shared.text
     memory = shared.json()["memory"]
     assert shared.json()["relation"] == "new"
-    assert memory["valid_from"].startswith("2026-02-04T09:30")
+    assert datetime.fromisoformat(memory["valid_from"]) == datetime(2026, 2, 4, 9, 30, tzinfo=UTC)
     (evidence,) = memory["evidence"]
     assert evidence["identity"] == "dana@northwind.example"
     assert evidence["quote"] == "never set retries above 3 on the sync job: the broker blocks a 4th retry"

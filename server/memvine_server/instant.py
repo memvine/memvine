@@ -15,7 +15,7 @@ from uuid import UUID
 
 from .edges import related
 from .embeddings import Embedder
-from .extraction.llm import LLM
+from .extraction.llm import LLM, is_configured, model_step
 from .models import InstantResult, MemoryRelated
 from .worker import process_episode
 
@@ -33,6 +33,8 @@ async def run_instant(conn, llm: LLM, embedder: Embedder, project_id: UUID, epis
         "ORDER BY id DESC LIMIT 1", (project_id, episode_id))).fetchone()
     if job is None:  # unchanged content: nothing to run, say what it already taught
         return InstantResult(status="done", memories=await episode_memories(conn, project_id, episode_id))
+    if not is_configured(llm):
+        return InstantResult(status="queued", reason=f"This Memvine has no model yet, so the text is kept and waits: {model_step()}.")
     # Jobs of one project run one at a time (worker.run_one holds this lock while one runs).
     locked = (await (await conn.execute(
         "SELECT pg_try_advisory_xact_lock(hashtext(%s)) AS ok", (str(project_id),))).fetchone())["ok"]

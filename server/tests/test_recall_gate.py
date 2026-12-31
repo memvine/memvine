@@ -324,3 +324,16 @@ async def test_a_page_does_not_bring_back_a_memory_that_was_not_relevant_enough(
     asked = len(app.state.llm.calls)
     r = await recall(client, WORK_QUESTION)
     assert r["abstained"] and r["abstain_reason"] == "below_threshold" and len(app.state.llm.calls) == asked
+
+
+def test_decision_rationale_reaches_selection_and_briefing_without_duplication():
+    from datetime import UTC, datetime
+
+    from memvine_server.recall import recall_statement, render_line
+
+    row = dict(statement="We chose the queue.", category="decision", kind="semantic", status="active",
+               recorded_at=datetime(2026, 1, 1, tzinfo=UTC), assertion="stated", why="It preserves ordering.")
+    assert "preserves ordering" in recall_statement(row)
+    assert "preserves ordering" in render_line(row, None)
+    assert recall_statement(dict(row, why=row["statement"])) == row["statement"]
+    assert recall_statement(dict(row, category="fact")) == row["statement"]

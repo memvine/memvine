@@ -119,9 +119,9 @@ class MemoryOut(BaseModel):
     # When a recall briefing last served it, and how many times one has.
     last_recalled_at: datetime | None = None
     recall_count: int = 0
-    # Review loop (review.py): 'new' until a person keeps it; synthesis writes 'new', a person's own 'kept'.
+    # Review loop (review.py): 'new' until a person keeps it; synthesis and an agent's own save write 'new', a person's 'kept'.
     review: Literal["new", "kept"] = "kept"
-    origin: Literal["synthesis", "person", "sample"] | None = None
+    origin: Literal["synthesis", "person", "sample", "agent"] | None = None
     # In a person's own project: when it was shared with a team space, and the memory it became there.
     shared_at: datetime | None = None
     shared_ref: str | None = None
@@ -371,9 +371,9 @@ class AskResponse(BaseModel):
     answer: str | None = None
     answered: bool
     # Why there is no answer: "nothing_relevant" (recall abstained, so there was nothing to answer from
-    # and the model was not called) or "model_unavailable" (the model failed, ran out of time or is not
-    # configured). None when answered.
-    reason: Literal["nothing_relevant", "model_unavailable"] | None = None
+    # and the model was not called), "no_model" (the server was given no model) or "model_unavailable"
+    # (the model failed or ran out of time). None when answered.
+    reason: Literal["nothing_relevant", "no_model", "model_unavailable"] | None = None
     # The recall the answer was written from, exactly as POST /v1/recall returns it.
     recall: RecallResponse
 

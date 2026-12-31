@@ -12,7 +12,8 @@
 //
 // Everything it keeps (the database, settings, keys, logs, the Python it uses, the embedding model
 // that search uses) is in ~/.memvine/local (MEMVINE_LOCAL_DIR). Run it again after a restart to
-// start Memvine again.
+// start Memvine again. Ports: MEMVINE_PG_PORT, MEMVINE_API_PORT, MEMVINE_CONSOLE_PORT; one that is
+// taken is replaced by the next free one, and the choice is kept in ports.json there.
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -30,11 +31,14 @@ const ENV_FILE = path.join(HOME_DIR, "server.env");
 const LOGS = path.join(HOME_DIR, "logs");
 const PG_DATA = path.join(HOME_DIR, "postgres");
 const PG_MAJOR = "18";
-const PG_PORT = Number(process.env.MEMVINE_PG_PORT || 54329);
-const API_PORT = Number(process.env.MEMVINE_API_PORT || 8400);
-const CONSOLE_PORT = Number(process.env.MEMVINE_CONSOLE_PORT || 3000);
-const API_URL = `http://localhost:${API_PORT}`;
-const CONSOLE_URL = `http://localhost:${CONSOLE_PORT}`;
+// Set by loadPorts and choosePorts, below: a variable, else what this install already uses, else these.
+const PARTS = [
+  { id: "database", variable: "MEMVINE_PG_PORT", usual: 54329 },
+  { id: "server", variable: "MEMVINE_API_PORT", usual: 8400 },
+  { id: "console", variable: "MEMVINE_CONSOLE_PORT", usual: 3000 },
+];
+const PORTS_FILE = path.join(HOME_DIR, "ports.json");
+let PG_PORT, API_PORT, CONSOLE_PORT, API_URL, CONSOLE_URL;
 const APP = path.join(HOME_DIR, "app", VERSION);   // this version's runtime, console and server
 const PG_BIN = path.join(APP, "pg", "bin");
 const UV = path.join(APP, "bin", "uv");
@@ -76,7 +80,15 @@ const pidFile = (name) => path.join(HOME_DIR, `${name}.pid`);
 function alive(name) {
   try { const pid = Number(fs.readFileSync(pidFile(name), "utf8")); process.kill(pid, 0); return pid; } catch { return 0; }
 }
-function portFree(port) {
+/** Free on both of localhost's addresses. Something listening on every address (a Next.js or Docker
+ *  port) does not stop a listener on 127.0.0.1 alone, but a browser's localhost may reach it instead. */
+async function portFree(port) {
+  const answers = (host) => new Promise((resolve) => {
+    const c = net.connect({ port, host });
+    const done = (yes) => { c.destroy(); resolve(yes); };
+    c.setTimeout(1000, () => done(false)).once("connect", () => done(true)).once("error", () => done(false));
+  });
+  if (await answers("127.0.0.1") || await answers("::1")) return false;
   return new Promise((resolve) => {
     const s = net.createServer().once("error", () => resolve(false))
       .once("listening", () => s.close(() => resolve(true))).listen(port, "127.0.0.1");
@@ -101,6 +113,81 @@ function modelName() {
 function writePrivate(file, text) {
   fs.writeFileSync(file + ".new", text, { mode: 0o600 });
   fs.renameSync(file + ".new", file);
+}
+
+// ---------- the ports: chosen before anything is made, and kept ----------
+const DATABASE_URL = /^(MEMVINE_DATABASE_URL=postgresql:\/\/memvine@localhost:)(\d+)(\/memvine)$/m;
+function savedPorts() {
+  let saved = {};
+  try { saved = JSON.parse(fs.readFileSync(PORTS_FILE, "utf8")); } catch { /* an older install, or none yet */ }
+  if (!saved.database) {
+    try { saved.database = Number((fs.readFileSync(path.join(PG_DATA, "postgresql.conf"), "utf8").match(/^port = (\d+)/m) || [])[1]); } catch { /* none yet */ }
+  }
+  return saved;
+}
+function setPorts(ports) {
+  PG_PORT = ports.database; API_PORT = ports.server; CONSOLE_PORT = ports.console;
+  API_URL = `http://localhost:${API_PORT}`;
+  CONSOLE_URL = `http://localhost:${CONSOLE_PORT}`;
+}
+function loadPorts() {
+  const saved = savedPorts();
+  const ports = {};
+  for (const { id, variable, usual } of PARTS) {
+    const asked = process.env[variable];
+    if (asked && !(/^\d+$/.test(asked) && Number(asked) > 0 && Number(asked) < 65536)) die(`${variable}=${asked} is not a port number.`);
+    ports[id] = Number(asked || saved[id] || usual);
+  }
+  setPorts(ports);
+  return ports;
+}
+/** The database's port while it runs, as Postgres wrote it; 0 when it does not. */
+async function databaseRunsOn() {
+  try {
+    const [pid, , , port] = fs.readFileSync(path.join(PG_DATA, "postmaster.pid"), "utf8").split("\n");
+    process.kill(Number(pid), 0);
+    return (await portFree(Number(port))) ? 0 : Number(port);
+  } catch { return 0; }
+}
+/** Every port, checked before anything is made or started. A busy one is replaced by the next free one
+ *  and the choice is kept, except where that would surprise: a port asked for by name, or the server's
+ *  once agents may be connected to it. */
+async function choosePorts() {
+  const ports = loadPorts();
+  const saved = savedPorts();
+  // A part that runs keeps its port; asked onto another one, it is stopped and starts again there.
+  const on = { database: await databaseRunsOn(), server: alive("server") ? saved.server || 8400 : 0, console: alive("console") ? saved.console || 3000 : 0 };
+  if (on.database) ports.database = on.database;
+  for (const id of ["console", "server"]) if (on[id] && on[id] !== ports[id]) { await stopProcess(id); on[id] = 0; }
+  // The console is told the server's port when it starts.
+  if (!on.server && saved.server && saved.server !== ports.server && on.console) { await stopProcess("console"); on.console = 0; }
+  const moved = [];
+  for (const { id, variable } of PARTS) {
+    const taken = (port) => PARTS.some((p) => p.id !== id && ports[p.id] === port);
+    if (process.env[variable] && taken(ports[id])) die(`${variable}=${ports[id]} is also the port of another part of Memvine. Choose another.`);
+    if (on[id] || await portFree(ports[id])) continue;
+    const from = ports[id];
+    let next = from + 1;
+    while (next < 65536 && next < from + 100 && (taken(next) || !(await portFree(next)))) next++;
+    if (next >= 65536 || next >= from + 100) die(`port ${from}, for the ${id}, is in use by another program, and so are the ones after it. Choose one with ${variable}=<port>.`);
+    if (process.env[variable]) die(`port ${from}, for the ${id}, is in use by another program. ${next} is free: ${variable}=${next} npx memvine`);
+    if (id === "server" && setup()) {
+      die(`port ${from} is in use by another program, and your agents may be connected to Memvine on it. Stop that program and run this again, `
+        + `or move Memvine and connect them again:\n  MEMVINE_API_PORT=${next} npx memvine connect --replace`);
+    }
+    ports[id] = next;
+    moved.push(`Port ${from} is in use by another program, so the ${id} will use ${next}.`);
+  }
+  setPorts(ports);
+  // Agents keep the server's address, so one that moved leaves them behind.
+  const before = `http://localhost:${saved.server || 8400}`;
+  try {
+    if (before !== API_URL && JSON.parse(fs.readFileSync(CONNECTION, "utf8")).apiUrl === before && !process.argv.includes("connect")) {
+      moved.push(`Your agents still send to ${before}. Point them here with: npx memvine connect --replace`);
+    }
+  } catch { /* nothing connected */ }
+  writePrivate(PORTS_FILE, JSON.stringify(ports, null, 2) + "\n");
+  return moved;
 }
 
 // ---------- this version's files, copied out of npm's cache so they outlive it ----------
@@ -133,6 +220,7 @@ function installServer() {
   const env = { ...process.env, UV_PYTHON_INSTALL_DIR: path.join(HOME_DIR, "python"),
     UV_CACHE_DIR: path.join(HOME_DIR, "cache", "uv"), UV_PYTHON_PREFERENCE: "only-managed", UV_NO_CONFIG: "1" };
   fs.rmSync(VENV, { recursive: true, force: true });
+  say("Downloading Python 3.12 and the server's libraries (once)...");
   must(UV, ["venv", "-q", "--python", "3.12", VENV], "Getting Python 3.12", { env });
   const wheel = fs.readdirSync(path.join(PKG_DIR, "server")).find((f) => f.endsWith(".whl"));
   must(UV, ["pip", "install", "-q", "--python", path.join(VENV, "bin", "python"),
@@ -204,7 +292,8 @@ function startDatabase() {
       `listen_addresses = 'localhost'\nport = ${PG_PORT}\nunix_socket_directories = ''\n`);
   }
   if (!pgRunning()) {
-    const r = run(pg("pg_ctl"), ["-D", PG_DATA, "-l", path.join(LOGS, "postgres.log"), "-w", "start"]);
+    // The port is given here, not only in postgresql.conf, so a database made on another port can move.
+    const r = run(pg("pg_ctl"), ["-D", PG_DATA, "-l", path.join(LOGS, "postgres.log"), "-o", `-p ${PG_PORT}`, "-w", "start"]);
     if (r.status !== 0) die(`the database did not start; the end of ${path.join(LOGS, "postgres.log")}:${tail(path.join(LOGS, "postgres.log"))}`);
   }
   const conn = ["-h", "localhost", "-p", String(PG_PORT), "-U", "memvine"];
@@ -313,11 +402,21 @@ async function chooseModel() {
     say("  3) An OpenAI API key");
     say("  4) An OpenRouter API key");
     say("  5) None for now: try the sample memory, choose later with npx memvine model");
-    const answer = await ask("Choose 1-5 [1]: ", "1");
+    const experimental = process.env.MEMVINE_EXPERIMENTAL_CODEX === "1";
+    if (experimental) say("  6) Codex CLI (experimental, sends session text to OpenAI using your ChatGPT login)");
+    const answer = await ask(experimental ? "Choose 1-6 [1]: " : "Choose 1-5 [1]: ", "1");
+    if (experimental && answer === "6") {
+      const login = onPath("codex") && run("codex", ["login", "status"]);
+      if (!login || login.status !== 0 || !/logged in using ChatGPT/i.test(login.stdout + login.stderr)) {
+        say("Install Codex and sign in with ChatGPT using codex login, then try again.");
+        continue;
+      }
+      return { name: "Codex CLI (experimental)", lines: ["MEMVINE_LLM_BACKEND=codex-cli"] };
+    }
     const pick = { 1: "subscription", 2: "anthropic", 3: "openai", 4: "openrouter" }[answer];
     if (pick) { const m = await models[pick](); if (m) return m; continue; }
     if (answer === "5") return { name: "none", lines: [] };
-    say("  Type a number from 1 to 5.");
+    say(experimental ? "  Type a number from 1 to 6." : "  Type a number from 1 to 5.");
   }
 }
 async function setModel(mode) {
@@ -328,8 +427,13 @@ async function setModel(mode) {
       `MEMVINE_MANAGEMENT_KEY=mv_mk_${randomBytes(24).toString("hex")}`,
       "MEMVINE_SIGNUP=invite", ""].join("\n"));
   }
-  const text = fs.readFileSync(ENV_FILE, "utf8");
-  if (mode !== "model" && /^# model:/m.test(text)) return false;
+  let text = fs.readFileSync(ENV_FILE, "utf8");
+  const moved = text.match(DATABASE_URL) && Number(text.match(DATABASE_URL)[2]) !== PG_PORT;
+  if (moved) {
+    text = text.replace(DATABASE_URL, `$1${PG_PORT}$3`);
+    writePrivate(ENV_FILE, text);
+  }
+  if (mode !== "model" && /^# model:/m.test(text)) return Boolean(moved);
   step("Choosing the model");
   let m = { name: "none", lines: [] };
   if (process.stdin.isTTY) m = await chooseModel();
@@ -364,13 +468,14 @@ async function stopAll() {
 async function startServer(restart) {
   if (restart) await stopProcess("server");
   if (!alive("server")) {
-    if (!(await portFree(API_PORT))) die(`port ${API_PORT} is in use by something else. Run with MEMVINE_API_PORT=<another port>.`);
     startDetached("server", SERVER_BIN, ["serve", "--host", "127.0.0.1", "--port", String(API_PORT)],
       { env: serverEnv(), cwd: HOME_DIR });
   }
   // The first start downloads the embedding model (about 65 MB), so it gets a few minutes.
+  if (!fs.existsSync(MODELS)) say("Downloading the model that search uses (about 65 MB, once)...");
   for (let i = 0; ; i++) {
     try { if ((await fetch(`http://127.0.0.1:${API_PORT}/health`)).ok) break; } catch { /* not yet */ }
+    if (i && i % 20 === 0) say(`  still starting (${i} seconds)...`);
     if (!alive("server")) die(`the server stopped; the end of ${path.join(LOGS, "server.log")}:${tail(path.join(LOGS, "server.log"))}`);
     if (i > 300) die(`the server did not start; see ${path.join(LOGS, "server.log")}`);
     await sleep(1000);
@@ -379,7 +484,6 @@ async function startServer(restart) {
 }
 async function startConsole() {
   if (!alive("console")) {
-    if (!(await portFree(CONSOLE_PORT))) die(`port ${CONSOLE_PORT} is in use by something else. Run with MEMVINE_CONSOLE_PORT=<another port>.`);
     startDetached("console", process.execPath, [path.join(APP, "console", "server.js")], {
       cwd: path.join(APP, "console"),
       // The sign-in page is served by proxying to localhost:<port>; Node 18 resolves localhost to
@@ -556,6 +660,7 @@ async function main() {
   if (!mode) die(`unknown command ${arg} (npx memvine, npx memvine model, npx memvine connect, npx memvine open, npx memvine status or npx memvine stop)`);
   fs.mkdirSync(LOGS, { recursive: true });
   fs.chmodSync(HOME_DIR, 0o700);
+  loadPorts();
 
   const ranVersion = (() => { try { return fs.readFileSync(path.join(HOME_DIR, "version"), "utf8").trim(); } catch { return ""; } })();
   if (mode === "stop") {
@@ -567,7 +672,7 @@ async function main() {
   }
   if (mode === "status") {
     say(`Memvine ${ranVersion || "(not set up yet)"} in ${HOME_DIR}`);
-    say(`  database: ${pgRunning() ? `running on port ${PG_PORT}` : "stopped"}`);
+    say(`  database: ${pgRunning() ? `running on port ${(await databaseRunsOn()) || PG_PORT}` : "stopped"}`);
     say(`  server:   ${alive("server") ? API_URL : "stopped"}`);
     say(`  console:  ${alive("console") ? CONSOLE_URL : "stopped"}`);
     const env = readEnv();
@@ -584,6 +689,7 @@ async function main() {
     PG_BIN_OVERRIDE = "";
   }
 
+  for (const line of await choosePorts()) say(line);
   step(`Setting up Memvine ${VERSION} (the first time takes a few minutes)`);
   unpack();
   installServer();

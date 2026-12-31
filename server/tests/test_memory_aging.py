@@ -82,8 +82,10 @@ async def test_a_fact_past_its_stated_end_is_not_served_as_current(client):
     memories = {m["statement"]: m for m in (await client.get("/v1/memories")).json()}
     org, freeze = memories[ORG_FACT], memories[FREEZE_FACT]
     # Stored with its end; the status is unchanged, "expired" is derived from valid_to.
-    assert org["valid_to"].startswith("2026-10-20T23:59:59") and org["status"] == "active" and org["expired"]
-    assert freeze["valid_to"].startswith("2099-12-30") and not freeze["expired"]
+    assert datetime.fromisoformat(org["valid_to"]) == datetime(2026, 10, 20, 23, 59, 59, tzinfo=UTC)
+    assert org["status"] == "active" and org["expired"]
+    assert datetime.fromisoformat(freeze["valid_to"]) == datetime(2099, 12, 30, 23, 59, 59, tzinfo=UTC)
+    assert not freeze["expired"]
     assert [m["id"] for m in (await client.get("/v1/memories", params={"status": "expired"})).json()] == [org["id"]]
     assert org["id"] not in [m["id"] for m in (await client.get("/v1/memories", params={"status": "active"})).json()]
 
